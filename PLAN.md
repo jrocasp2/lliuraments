@@ -8,27 +8,21 @@
 
 ```
 lliuraments/
-├── server.js              # HTTP server: routing, static files, JSON API
-├── package.json           # "type": "module", scripts: start / test
-├── README.md              # how to start it, API overview
-├── server.http            # VS Code REST Client requests for /api (optional)
-├── test/                  # node:test files, run with `npm test`
-│   ├── core.test.js
-│   ├── store.test.js
-│   └── api.test.js
-├── core/                  # pure logic, no DOM and no Node APIs
-│   ├── status.js          # cell status rules, days left, totals
-│   ├── model.js           # validation + mutations (add/edit/delete, lock)
-│   └── store.js           # read/write data/lliuraments.json
+├── server.js              # HTTP server and JSON API; exports createServer(dataFile)
+├── package.json           # "type": "module", scripts: start / test, no dependencies
 ├── webs/                  # the whole front end
-│   ├── index.html
-│   ├── styles.css
-│   └── app.js             # fetch + render + event handlers only
+│   ├── index.html         # the page
+│   ├── styles.css         # all styles
+│   ├── main.js            # fetch + render + event handlers only
+│   └── lliuraments.js     # pure application logic, shared by the page and the server
+├── tests/                 # node:test files, run with `npm test`
+│   ├── lliuraments.test.mjs
+│   └── api.test.mjs
 └── data/
     └── lliuraments.json   # the teacher's data (created on first run)
 ```
 
-`server.js` serves `webs/` at `/` and `core/` at `/core/`, so `webs/app.js` can `import` the same logic modules the tests exercise — no bundler, no duplicated rules.
+`server.js` serves `webs/` at `/` and the JSON API under `/api`. `webs/main.js` imports the pure logic from `webs/lliuraments.js`, and `server.js` imports the same module, so there is no duplicated rule set.
 
 ## Data model
 
@@ -53,7 +47,7 @@ All under `/api`, JSON in and out, `Cache-Control: no-store` on every response (
 
 | Method + path | Does |
 |---|---|
-| `GET /api/state` | the whole grid: students, practices, deliveries, computed totals |
+| `GET /api/data` | the whole grid: students, practices, deliveries, computed totals |
 | `POST /api/students` | add a student |
 | `PUT /api/students/:id` | rename / change group |
 | `DELETE /api/students/:id` | delete the student **and** their deliveries |
@@ -67,11 +61,10 @@ Errors come back as `{ error: "…" }` with a real status: `400` invalid payload
 
 ## Testing strategy
 
-**Automated** (`npm test` → `node --test test/`, nothing installed):
-- `core/status.js` — on-time vs late boundary (same day = on time), `daysLeft` across month/year boundaries, per-student and per-practice totals, percentages, empty grid.
-- `core/model.js` — id generation, duplicate and blank names, deleting a student or practice leaves no orphan delivery, marking and unmarking a cell, the lock (second `PUT` rejected), empty-group and empty-practice lists.
-- `core/store.js` — missing file, malformed JSON, atomic write, ids survive a reload.
-- `api.test.js` — the server on an ephemeral port against a temp data file: happy path plus `400`/`404`/`409` for every route.
+**Automated** (`npm test` → `node --test tests/`, nothing installed):
+- `webs/lliuraments.js` — pure logic: on-time vs late boundary (same day = on time), `daysLeft` across month/year boundaries, per-student and per-practice totals, percentages, empty grid; id generation, duplicate and blank names, deleting a student or practice leaves no orphan delivery, marking and unmarking a cell, the lock (second write rejected), empty-group and empty-practice lists; date formatting.
+- `tests/lliuraments.test.mjs` — the pure-logic suite above, written with `node:test` and `node:assert`.
+- `tests/api.test.mjs` — the server on an ephemeral port (port 0) against a temporary copy of the data: happy path plus `400`, `404` and `409` (locked cell) for every route, request bodies over 100 kB rejected, and no file outside `webs/` served. It closes the server at the end and never touches `data/lliuraments.json`.
 
 **Checked by hand** (no browser automation, deliberately):
 - Grid with many students and many practices — horizontal scroll, sticky first column and header row, readable on a ~360px phone.
@@ -93,4 +86,10 @@ Errors come back as `{ error: "…" }` with a real status: `400` invalid payload
 1. **Locking.** I read "un cop marcat queda bloquejat" as *the date cannot be edited, only unmarked and re-marked*, so `PUT /api/deliveries` on a filled cell returns `409` and the only way out is the confirm dialog. Say so if you'd rather have an "Edit date" affordance too.
 2. **Cascade deletes.** Deleting a student or a practice also removes their delivery rows (with an explicit warning in the UI). Otherwise the totals would count ghosts.
 3. **`group` is free text** — one group per teacher, no group management screen.
-4. **`npm start` = `node server.js`**, fixed on port 3000, and it does *not* auto-open a browser (that would need a dependency or a platform-specific shell call, against the "no dependencies" rule).
+4. **`npm start` = `node server.js`**, on `PORT` or 3000, and it does *not* auto-open a browser (that would need a dependency or a platform-specific shell call, against the "no dependencies" rule).
+
+## Tasks
+
+- 1:[done] T01 — Server and read-only grid — `tasks/T01-server-and-grid.md`
+- 2:[ready] T02 — Students — `tasks/T02-students.md` (Depends on: T01)
+- 3:[ready] T03 — Practices — `tasks/T03-practices.md` (Depends on: T01)
