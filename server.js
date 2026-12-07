@@ -10,6 +10,9 @@ import {
   addStudent,
   updateStudent,
   deleteStudent,
+  addPractice,
+  updatePractice,
+  deletePractice,
 } from "./webs/lliuraments.js";
 
 const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -218,6 +221,82 @@ async function handleDeleteStudent(req, res, dataFile, id) {
   return saveAndRespond(res, dataFile, result.data);
 }
 
+async function handleAddPractice(req, res, dataFile) {
+  let raw;
+  try {
+    raw = await readBody(req);
+  } catch (error) {
+    return sendJson(res, error.status ?? 400, { error: error.message });
+  }
+  let input;
+  try {
+    input = JSON.parse(raw);
+  } catch {
+    return sendJson(res, 400, { error: "Malformed JSON" });
+  }
+
+  let current;
+  try {
+    current = await loadData(dataFile);
+  } catch (error) {
+    return sendJson(res, error.status ?? 500, { error: error.message });
+  }
+
+  const result = addPractice(current, input);
+  if (!result.ok) {
+    return sendJson(res, 400, { error: "Invalid practice data" });
+  }
+  return saveAndRespond(res, dataFile, result.data);
+}
+
+async function handleUpdatePractice(req, res, dataFile, id) {
+  let raw;
+  try {
+    raw = await readBody(req);
+  } catch (error) {
+    return sendJson(res, error.status ?? 400, { error: error.message });
+  }
+  let input;
+  try {
+    input = JSON.parse(raw);
+  } catch {
+    return sendJson(res, 400, { error: "Malformed JSON" });
+  }
+
+  let current;
+  try {
+    current = await loadData(dataFile);
+  } catch (error) {
+    return sendJson(res, error.status ?? 500, { error: error.message });
+  }
+
+  const result = updatePractice(current, id, input);
+  if (!result.ok) {
+    if (result.reason === "missing") {
+      return sendJson(res, 404, { error: "Practice not found" });
+    }
+    return sendJson(res, 400, { error: "Invalid practice data" });
+  }
+  return saveAndRespond(res, dataFile, result.data);
+}
+
+async function handleDeletePractice(req, res, dataFile, id) {
+  req.resume();
+
+  let current;
+  try {
+    current = await loadData(dataFile);
+  } catch (error) {
+    return sendJson(res, error.status ?? 500, { error: error.message });
+  }
+
+  const result = deletePractice(current, id);
+  if (!result.ok) {
+    return sendJson(res, 404, { error: "Practice not found" });
+  }
+  return saveAndRespond(res, dataFile, result.data);
+}
+
 async function saveAndRespond(res, dataFile, data) {
   try {
     await writeJsonFile(dataFile, data);
@@ -336,6 +415,26 @@ export function createServer(dataFile) {
         return handleUpdateStudent(req, res, dataFile, id);
       }
       return handleDeleteStudent(req, res, dataFile, id);
+    }
+
+    if (req.method === "POST" && pathname === "/api/practices") {
+      return handleAddPractice(req, res, dataFile);
+    }
+
+    if (
+      (req.method === "PUT" || req.method === "DELETE") &&
+      pathname.startsWith("/api/practices/")
+    ) {
+      const rawId = pathname.slice("/api/practices/".length);
+      const id = /^\d+$/.test(rawId) ? Number(rawId) : null;
+      if (id === null) {
+        req.resume();
+        return sendNotFound(res);
+      }
+      if (req.method === "PUT") {
+        return handleUpdatePractice(req, res, dataFile, id);
+      }
+      return handleDeletePractice(req, res, dataFile, id);
     }
 
     if (pathname === "/api" || pathname.startsWith("/api/")) {

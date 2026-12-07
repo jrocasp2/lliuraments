@@ -35,6 +35,29 @@ export function formatDate(isoDate) {
   return `${day}/${month}/${year}`;
 }
 
+/**
+ * True only for a real calendar date written `YYYY-MM-DD`. The string is
+ * parsed back through UTC so impossible dates such as `2026-02-30` fail.
+ */
+export function isValidDate(isoDate) {
+  if (typeof isoDate !== "string") {
+    return false;
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  if (!match) {
+    return false;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
 function normalizeData(data) {
   return {
     practices: Array.isArray(data?.practices) ? data.practices : [],
@@ -141,6 +164,103 @@ export function deleteStudent(data, id) {
       practices,
       students: students.filter((student) => student.id !== id),
       deliveries: deliveries.filter((delivery) => delivery.studentId !== id),
+    },
+  };
+}
+
+function normalizeTitle(title) {
+  return typeof title === "string" ? title.trim() : "";
+}
+
+function nextPracticeId(practices) {
+  const ids = practices
+    .map((practice) => practice.id)
+    .filter((id) => typeof id === "number" && Number.isFinite(id));
+  return ids.length === 0 ? 1 : Math.max(...ids) + 1;
+}
+
+/**
+ * A practice title is valid when it is a non-blank string after trimming and
+ * does not duplicate another practice's title, compared case-insensitively.
+ * Both add and update use this one rule; `ignoreId` skips the practice being
+ * edited.
+ */
+function isValidTitle(title, practices, ignoreId = null) {
+  const trimmed = normalizeTitle(title);
+  if (trimmed === "") {
+    return false;
+  }
+  const lower = trimmed.toLowerCase();
+  return !practices.some(
+    (practice) =>
+      practice.id !== ignoreId &&
+      normalizeTitle(practice.title).toLowerCase() === lower,
+  );
+}
+
+/** Add a practice, returning a new data object and never mutating the input. */
+export function addPractice(data, input) {
+  const { practices, students, deliveries } = normalizeData(data);
+  if (!isValidTitle(input?.title, practices) || !isValidDate(input?.dueDate)) {
+    return { ok: false, reason: "invalid" };
+  }
+  const practice = {
+    id: nextPracticeId(practices),
+    title: normalizeTitle(input.title),
+    dueDate: input.dueDate,
+  };
+  return {
+    ok: true,
+    data: {
+      ...data,
+      practices: [...practices, practice],
+      students,
+      deliveries,
+    },
+  };
+}
+
+/** Update a practice's title and due date, keeping its id and its deliveries. */
+export function updatePractice(data, id, input) {
+  const { practices, students, deliveries } = normalizeData(data);
+  const existing = practices.find((practice) => practice.id === id);
+  if (!existing) {
+    return { ok: false, reason: "missing" };
+  }
+  if (!isValidTitle(input?.title, practices, id) || !isValidDate(input?.dueDate)) {
+    return { ok: false, reason: "invalid" };
+  }
+  const updated = {
+    ...existing,
+    title: normalizeTitle(input.title),
+    dueDate: input.dueDate,
+  };
+  return {
+    ok: true,
+    data: {
+      ...data,
+      practices: practices.map((practice) =>
+        practice.id === id ? updated : practice,
+      ),
+      students,
+      deliveries,
+    },
+  };
+}
+
+/** Delete a practice together with every delivery that belongs to it. */
+export function deletePractice(data, id) {
+  const { practices, students, deliveries } = normalizeData(data);
+  if (!practices.some((practice) => practice.id === id)) {
+    return { ok: false, reason: "missing" };
+  }
+  return {
+    ok: true,
+    data: {
+      ...data,
+      practices: practices.filter((practice) => practice.id !== id),
+      students,
+      deliveries: deliveries.filter((delivery) => delivery.practiceId !== id),
     },
   };
 }

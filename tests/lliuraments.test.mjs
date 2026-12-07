@@ -4,10 +4,14 @@ import {
   computeStatus,
   daysLeft,
   formatDate,
+  isValidDate,
   buildGrid,
   addStudent,
   updateStudent,
   deleteStudent,
+  addPractice,
+  updatePractice,
+  deletePractice,
 } from "../webs/lliuraments.js";
 
 test("computeStatus treats the same day as done", () => {
@@ -284,4 +288,210 @@ test("student mutations never mutate the input object", () => {
   deleteStudent(studentsFixture, 1);
 
   assert.deepEqual(studentsFixture, before);
+});
+
+test("isValidDate accepts real calendar dates", () => {
+  assert.equal(isValidDate("2026-03-17"), true);
+  assert.equal(isValidDate("2026-12-01"), true);
+});
+
+test("isValidDate accepts a leap day only in a leap year", () => {
+  assert.equal(isValidDate("2024-02-29"), true);
+  assert.equal(isValidDate("2026-02-29"), false);
+});
+
+test("isValidDate rejects a non-existent day", () => {
+  assert.equal(isValidDate("2026-02-30"), false);
+  assert.equal(isValidDate("2026-13-01"), false);
+});
+
+test("isValidDate rejects a wrong format and non-strings", () => {
+  for (const value of ["18/12/2026", "", "2026-3-17", undefined, 42, null]) {
+    assert.equal(isValidDate(value), false);
+  }
+});
+
+const practiceFixture = {
+  practices: [
+    { id: 1, title: "Fitxers", dueDate: "2026-03-15" },
+    { id: 2, title: "Usuaris", dueDate: "2026-03-20" },
+  ],
+  students: [
+    { id: 1, name: "Aitana Ruiz", group: "2SMIR" },
+    { id: 2, name: "Bru Soler", group: "2SMIR" },
+  ],
+  deliveries: [
+    { studentId: 1, practiceId: 1, date: "2026-03-15" },
+    { studentId: 2, practiceId: 1, date: "2026-03-10" },
+    { studentId: 1, practiceId: 2, date: "2026-03-22" },
+  ],
+};
+
+test("addPractice assigns id 1 on an empty list", () => {
+  const empty = { practices: [], students: [], deliveries: [] };
+  const result = addPractice(empty, {
+    title: "Nova",
+    dueDate: "2026-12-18",
+  });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.data.practices, [
+    { id: 1, title: "Nova", dueDate: "2026-12-18" },
+  ]);
+});
+
+test("addPractice assigns max existing id plus one", () => {
+  const result = addPractice(practiceFixture, {
+    title: "Xarxa",
+    dueDate: "2026-03-25",
+  });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.data.practices.at(-1), {
+    id: 3,
+    title: "Xarxa",
+    dueDate: "2026-03-25",
+  });
+});
+
+test("addPractice trims the title", () => {
+  const result = addPractice(practiceFixture, {
+    title: "  Xarxa  ",
+    dueDate: "2026-03-25",
+  });
+  assert.equal(result.data.practices.at(-1).title, "Xarxa");
+});
+
+test("addPractice rejects a blank title", () => {
+  for (const title of ["", "   ", undefined, 42]) {
+    const result = addPractice(practiceFixture, {
+      title,
+      dueDate: "2026-03-25",
+    });
+    assert.deepEqual(result, { ok: false, reason: "invalid" });
+  }
+});
+
+test("addPractice rejects a duplicate title case-insensitively", () => {
+  const result = addPractice(practiceFixture, {
+    title: "  fitxers ",
+    dueDate: "2026-03-25",
+  });
+  assert.deepEqual(result, { ok: false, reason: "invalid" });
+});
+
+test("addPractice rejects an invalid due date", () => {
+  for (const dueDate of ["18/12/2026", "2026-02-30", "", undefined]) {
+    const result = addPractice(practiceFixture, { title: "Xarxa", dueDate });
+    assert.deepEqual(result, { ok: false, reason: "invalid" });
+  }
+});
+
+test("updatePractice changes title and due date keeping id and deliveries", () => {
+  const result = updatePractice(practiceFixture, 2, {
+    title: "Usuaris i grups",
+    dueDate: "2026-03-25",
+  });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(
+    result.data.practices.find((practice) => practice.id === 2),
+    { id: 2, title: "Usuaris i grups", dueDate: "2026-03-25" },
+  );
+  assert.deepEqual(
+    result.data.deliveries.filter((delivery) => delivery.practiceId === 2),
+    practiceFixture.deliveries.filter(
+      (delivery) => delivery.practiceId === 2,
+    ),
+  );
+});
+
+test("updatePractice returns missing for an unknown id", () => {
+  const result = updatePractice(practiceFixture, 99, {
+    title: "Xarxa",
+    dueDate: "2026-03-25",
+  });
+  assert.deepEqual(result, { ok: false, reason: "missing" });
+});
+
+test("updatePractice rejects a duplicate title that is not itself", () => {
+  const duplicate = updatePractice(practiceFixture, 1, {
+    title: "usuaris",
+    dueDate: "2026-03-15",
+  });
+  assert.deepEqual(duplicate, { ok: false, reason: "invalid" });
+
+  const sameTitle = updatePractice(practiceFixture, 1, {
+    title: "Fitxers",
+    dueDate: "2026-03-15",
+  });
+  assert.equal(sameTitle.ok, true);
+});
+
+test("updatePractice rejects a blank title and an invalid due date", () => {
+  const blank = updatePractice(practiceFixture, 1, {
+    title: "   ",
+    dueDate: "2026-03-15",
+  });
+  assert.deepEqual(blank, { ok: false, reason: "invalid" });
+
+  const badDate = updatePractice(practiceFixture, 1, {
+    title: "Fitxers",
+    dueDate: "2026-02-30",
+  });
+  assert.deepEqual(badDate, { ok: false, reason: "invalid" });
+});
+
+test("a due-date change flips a cell from late to done in buildGrid", () => {
+  const before = buildGrid(practiceFixture, "2026-03-18");
+  const beforeCell = before.rows
+    .find((row) => row.studentId === 1)
+    .cells.find((cell) => cell.practiceId === 2);
+  assert.equal(beforeCell.status, "late");
+
+  const updated = updatePractice(practiceFixture, 2, {
+    title: "Usuaris",
+    dueDate: "2026-03-25",
+  });
+  const after = buildGrid(updated.data, "2026-03-18");
+  const afterCell = after.rows
+    .find((row) => row.studentId === 1)
+    .cells.find((cell) => cell.practiceId === 2);
+  assert.equal(afterCell.status, "done");
+});
+
+test("deletePractice removes the practice and only its deliveries", () => {
+  const result = deletePractice(practiceFixture, 1);
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(
+    result.data.practices.map((practice) => practice.id),
+    [2],
+  );
+  assert.deepEqual(result.data.deliveries, [
+    { studentId: 1, practiceId: 2, date: "2026-03-22" },
+  ]);
+  assert.deepEqual(result.data.students, practiceFixture.students);
+});
+
+test("deletePractice returns missing for an unknown id", () => {
+  const result = deletePractice(practiceFixture, 99);
+  assert.deepEqual(result, { ok: false, reason: "missing" });
+});
+
+test("practice mutations never mutate the input object", () => {
+  const before = structuredClone(practiceFixture);
+
+  const addInput = { title: "Xarxa", dueDate: "2026-03-25" };
+  const addInputBefore = structuredClone(addInput);
+  addPractice(practiceFixture, addInput);
+  assert.deepEqual(addInput, addInputBefore);
+
+  updatePractice(practiceFixture, 1, {
+    title: "Fitxers",
+    dueDate: "2026-03-10",
+  });
+  deletePractice(practiceFixture, 1);
+
+  assert.deepEqual(practiceFixture, before);
 });

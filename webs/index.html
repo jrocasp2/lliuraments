@@ -31,6 +31,20 @@
           <button type="submit" class="button">Afegeix alumne</button>
         </form>
       </section>
+      <section class="card" aria-labelledby="practices-title">
+        <h2 id="practices-title">Pràctiques</h2>
+        <form id="add-practice-form" class="practice-form">
+          <label class="field" for="new-practice-title">
+            <span class="field-label">Títol</span>
+            <input id="new-practice-title" name="title" type="text" required />
+          </label>
+          <label class="field" for="new-practice-due">
+            <span class="field-label">Data de lliurament</span>
+            <input id="new-practice-due" name="dueDate" type="date" required />
+          </label>
+          <button type="submit" class="button">Afegeix pràctica</button>
+        </form>
+      </section>
     </main>
     <footer class="app-footer">
       <p>Dades desades al fitxer del servidor.</p>

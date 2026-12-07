@@ -381,3 +381,188 @@ test("student routes answer 404 for an unknown or non-numeric id", async (t) => 
 
   assert.equal(await fs.readFile(dataFile, "utf8"), before);
 });
+
+test("POST /api/practices adds a practice with max id + 1", async (t) => {
+  const dataFile = await copiedDataFile(t);
+  const server = await startServer(dataFile);
+  t.after(server.close);
+
+  const stored = JSON.parse(await fs.readFile(dataFile, "utf8"));
+  const maxId = Math.max(...stored.practices.map((practice) => practice.id));
+
+  const response = await fetch(`${server.baseUrl}/api/practices`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      title: "  Nova pràctica  ",
+      dueDate: "2026-12-18",
+    }),
+  });
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assertFullPayload(body);
+  assert.deepEqual(body.practices.at(-1), {
+    id: maxId + 1,
+    title: "Nova pràctica",
+    dueDate: "2026-12-18",
+  });
+
+  const written = JSON.parse(await fs.readFile(dataFile, "utf8"));
+  assert.deepEqual(written.practices.at(-1), body.practices.at(-1));
+});
+
+test("PUT /api/practices/:id updates title and due date keeping deliveries", async (t) => {
+  const dataFile = await copiedDataFile(t);
+  const server = await startServer(dataFile);
+  t.after(server.close);
+
+  const stored = JSON.parse(await fs.readFile(dataFile, "utf8"));
+  const practice = stored.practices[0];
+  const beforeDeliveries = stored.deliveries.filter(
+    (delivery) => delivery.practiceId === practice.id,
+  );
+
+  const response = await fetch(
+    `${server.baseUrl}/api/practices/${practice.id}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: "Títol Nou",
+        dueDate: "2026-12-24",
+      }),
+    },
+  );
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assertFullPayload(body);
+  assert.deepEqual(
+    body.practices.find((entry) => entry.id === practice.id),
+    { id: practice.id, title: "Títol Nou", dueDate: "2026-12-24" },
+  );
+  assert.deepEqual(
+    body.deliveries.filter((delivery) => delivery.practiceId === practice.id),
+    beforeDeliveries,
+  );
+});
+
+test("DELETE /api/practices/:id removes the practice and its deliveries", async (t) => {
+  const dataFile = await copiedDataFile(t);
+  const server = await startServer(dataFile);
+  t.after(server.close);
+
+  const stored = JSON.parse(await fs.readFile(dataFile, "utf8"));
+  const practiceId = stored.practices[0].id;
+
+  const response = await fetch(
+    `${server.baseUrl}/api/practices/${practiceId}`,
+    { method: "DELETE" },
+  );
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assertFullPayload(body);
+  assert.ok(!body.practices.some((entry) => entry.id === practiceId));
+  assert.ok(
+    !body.deliveries.some((delivery) => delivery.practiceId === practiceId),
+  );
+
+  const written = JSON.parse(await fs.readFile(dataFile, "utf8"));
+  assert.ok(!written.practices.some((entry) => entry.id === practiceId));
+  assert.ok(
+    !written.deliveries.some((delivery) => delivery.practiceId === practiceId),
+  );
+});
+
+test("invalid practice payloads answer 400 and leave the file unchanged", async (t) => {
+  const dataFile = await copiedDataFile(t);
+  const server = await startServer(dataFile);
+  t.after(server.close);
+
+  const before = await fs.readFile(dataFile, "utf8");
+  const stored = JSON.parse(before);
+  const existingTitle = stored.practices[0].title;
+
+  const cases = [
+    { title: "   ", dueDate: "2026-12-18" },
+    { title: existingTitle.toUpperCase(), dueDate: "2026-12-18" },
+    { title: "Data Dolenta", dueDate: "2026-02-30" },
+    { title: "Data Dolenta", dueDate: "18/12/2026" },
+    { title: "x".repeat(101 * 1024), dueDate: "2026-12-18" },
+  ];
+
+  for (const payload of cases) {
+    const response = await fetch(`${server.baseUrl}/api/practices`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const body = await response.json();
+    assert.equal(response.status, 400);
+    assert.equal(typeof body.error, "string");
+    assert.ok(body.error.length > 0);
+    assert.equal(await fs.readFile(dataFile, "utf8"), before);
+  }
+
+  const malformed = await fetch(`${server.baseUrl}/api/practices`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: '{ "title": ',
+  });
+  const malformedBody = await malformed.json();
+  assert.equal(malformed.status, 400);
+  assert.equal(typeof malformedBody.error, "string");
+  assert.equal(await fs.readFile(dataFile, "utf8"), before);
+});
+
+test("practice routes answer 404 for an unknown or non-numeric id", async (t) => {
+  const dataFile = await copiedDataFile(t);
+  const server = await startServer(dataFile);
+  t.after(server.close);
+
+  const before = await fs.readFile(dataFile, "utf8");
+
+  for (const [method, id] of [
+    ["PUT", "999"],
+    ["DELETE", "999"],
+    ["PUT", "abc"],
+    ["DELETE", "abc"],
+  ]) {
+    const response = await fetch(`${server.baseUrl}/api/practices/${id}`, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body:
+        method === "PUT"
+          ? JSON.stringify({ title: "X", dueDate: "2026-12-18" })
+          : undefined,
+    });
+    const body = await response.json();
+    assert.equal(response.status, 404);
+    assert.equal(typeof body.error, "string");
+    assert.ok(body.error.length > 0);
+  }
+
+  assert.equal(await fs.readFile(dataFile, "utf8"), before);
+});
+
+test("practice routes never touch data/lliuraments.json", async (t) => {
+  const sourceBefore = await fs.readFile(SOURCE_DATA, "utf8");
+  const dataFile = await copiedDataFile(t);
+  const server = await startServer(dataFile);
+  t.after(server.close);
+
+  const stored = JSON.parse(await fs.readFile(dataFile, "utf8"));
+
+  await fetch(`${server.baseUrl}/api/practices`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "Temp", dueDate: "2026-12-18" }),
+  });
+  await fetch(`${server.baseUrl}/api/practices/${stored.practices[0].id}`, {
+    method: "DELETE",
+  });
+
+  assert.equal(await fs.readFile(SOURCE_DATA, "utf8"), sourceBefore);
+});

@@ -315,6 +315,47 @@ main,
   gap: var(--space-3);
 }
 
+.practice-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.practice-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.practice-meta .practice-due {
+  margin-top: 0;
+}
+
+.practice-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.practice-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.practice-edit-form .field input {
+  width: 100%;
+  min-width: 0;
+}
+
+.practice-edit-form .practice-actions {
+  margin-top: var(--space-1);
+}
+
 .student-edit-form {
   display: flex;
   flex-wrap: wrap;

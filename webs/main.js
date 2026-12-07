@@ -13,6 +13,9 @@ const gridEl = document.getElementById("grid");
 const addForm = document.getElementById("add-student-form");
 const newNameInput = document.getElementById("new-student-name");
 const newGroupInput = document.getElementById("new-student-group");
+const addPracticeForm = document.getElementById("add-practice-form");
+const newPracticeTitleInput = document.getElementById("new-practice-title");
+const newPracticeDueInput = document.getElementById("new-practice-due");
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -171,6 +174,102 @@ if (addForm) {
   addForm.addEventListener("submit", addStudent);
 }
 
+async function addPractice(event) {
+  event.preventDefault();
+  try {
+    const payload = await sendRequest("/api/practices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: newPracticeTitleInput.value,
+        dueDate: newPracticeDueInput.value,
+      }),
+    });
+    applyPayload(payload);
+    addPracticeForm.reset();
+  } catch {
+    setStatus(SAVE_ERROR, true);
+  }
+}
+
+if (addPracticeForm) {
+  addPracticeForm.addEventListener("submit", addPractice);
+}
+
+function startPracticeEdit(header, practice, payload) {
+  const meta = header.querySelector(".practice-meta");
+  if (!meta) {
+    return;
+  }
+
+  const form = document.createElement("form");
+  form.className = "practice-edit-form";
+
+  const titleLabel = element("label", "field field--inline");
+  titleLabel.append(element("span", "field-label", "Títol"));
+  const titleInput = document.createElement("input");
+  titleInput.type = "text";
+  titleInput.value = practice.title;
+  titleInput.required = true;
+  titleLabel.append(titleInput);
+
+  const dueLabel = element("label", "field field--inline");
+  dueLabel.append(element("span", "field-label", "Data de lliurament"));
+  const dueInput = document.createElement("input");
+  dueInput.type = "date";
+  dueInput.value = practice.dueDate;
+  dueInput.required = true;
+  dueLabel.append(dueInput);
+
+  const actions = element("div", "practice-actions");
+
+  const saveButton = element("button", "button button--small", "Desa");
+  saveButton.type = "submit";
+
+  const cancelButton = element("button", "link-button", "Cancel·la");
+  cancelButton.type = "button";
+  cancelButton.addEventListener("click", () => renderGrid(payload));
+
+  actions.append(saveButton, cancelButton);
+  form.append(titleLabel, dueLabel, actions);
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      const updated = await sendRequest(`/api/practices/${practice.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: titleInput.value,
+          dueDate: dueInput.value,
+        }),
+      });
+      applyPayload(updated);
+    } catch {
+      setStatus(SAVE_ERROR, true);
+    }
+  });
+
+  meta.replaceWith(form);
+}
+
+async function deletePracticeRow(practice) {
+  const confirmed = window.confirm(
+    "Vols eliminar aquesta pràctica i tots els seus lliuraments?",
+  );
+  if (!confirmed) {
+    return;
+  }
+  try {
+    const payload = await sendRequest(`/api/practices/${practice.id}`, {
+      method: "DELETE",
+    });
+    applyPayload(payload);
+  } catch {
+    setStatus(SAVE_ERROR, true);
+  }
+}
+
 function daysLeftLabel(days) {
   if (days > 0) {
     return `${days} dies`;
@@ -181,7 +280,7 @@ function daysLeftLabel(days) {
   return `${Math.abs(days)} dies de retard`;
 }
 
-function buildHeader(practices) {
+function buildHeader(practices, payload) {
   const thead = document.createElement("thead");
   const row = document.createElement("tr");
 
@@ -194,9 +293,31 @@ function buildHeader(practices) {
     header.scope = "col";
     header.className = "practice-head";
     header.append(element("span", "practice-title", practice.title));
-    header.append(
+
+    const meta = element("div", "practice-meta");
+    meta.append(
       element("span", "practice-due", `Lliurament: ${formatDate(practice.dueDate)}`),
     );
+
+    const actions = element("div", "practice-actions");
+
+    const editButton = element("button", "link-button", "Edita");
+    editButton.type = "button";
+    editButton.addEventListener("click", () =>
+      startPracticeEdit(header, practice, payload),
+    );
+
+    const deleteButton = element(
+      "button",
+      "link-button link-button--danger",
+      "Elimina",
+    );
+    deleteButton.type = "button";
+    deleteButton.addEventListener("click", () => deletePracticeRow(practice));
+
+    actions.append(editButton, deleteButton);
+    meta.append(actions);
+    header.append(meta);
     row.append(header);
   }
 
@@ -318,7 +439,11 @@ function renderGrid(payload) {
 
   const table = document.createElement("table");
   table.className = "grid-table";
-  table.append(buildHeader(practices), buildBody(payload), buildFooter(payload));
+  table.append(
+    buildHeader(practices, payload),
+    buildBody(payload),
+    buildFooter(payload),
+  );
 
   const scroll = element("div", "table-scroll");
   scroll.append(table);
