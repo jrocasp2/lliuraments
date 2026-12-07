@@ -1,4 +1,4 @@
-import { formatDate } from "./lliuraments.js";
+import { formatDate, toIsoDate } from "./lliuraments.js";
 
 const STATUS_LABELS = {
   done: "Lliurat",
@@ -333,10 +333,53 @@ function buildHeader(practices, payload) {
   return thead;
 }
 
-function buildPracticeCell(cell, label) {
-  const td = element("td", "practice-cell");
-  td.dataset.label = label;
+function buildDeliveryForm(studentId, practiceId, payload) {
+  const form = document.createElement("form");
+  form.className = "delivery-form";
 
+  const dateLabel = element("label", "field field--inline");
+  dateLabel.append(element("span", "field-label", "Data del lliurament"));
+  const dateInput = document.createElement("input");
+  dateInput.type = "date";
+  dateInput.value = toIsoDate(new Date());
+  dateInput.required = true;
+  dateLabel.append(dateInput);
+
+  const actions = element("div", "delivery-actions");
+
+  const saveButton = element("button", "button button--small", "Desa");
+  saveButton.type = "submit";
+
+  const cancelButton = element("button", "link-button", "Cancel·la");
+  cancelButton.type = "button";
+  cancelButton.addEventListener("click", () => renderGrid(payload));
+
+  actions.append(saveButton, cancelButton);
+  form.append(dateLabel, actions);
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      const updated = await sendRequest("/api/deliveries", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          studentId,
+          practiceId,
+          date: dateInput.value,
+        }),
+      });
+      applyPayload(updated);
+    } catch {
+      renderGrid(payload);
+      setStatus(SAVE_ERROR, true);
+    }
+  });
+
+  return form;
+}
+
+function buildCellContent(cell, studentId, practiceId, payload) {
   const content = element("div", "cell");
   content.append(
     element(
@@ -347,8 +390,22 @@ function buildPracticeCell(cell, label) {
   );
   if (cell.date) {
     content.append(element("span", "cell-date", formatDate(cell.date)));
+    return content;
   }
-  td.append(content);
+
+  const markButton = element("button", "link-button", "Marca");
+  markButton.type = "button";
+  markButton.addEventListener("click", () => {
+    content.replaceChildren(buildDeliveryForm(studentId, practiceId, payload));
+  });
+  content.append(markButton);
+  return content;
+}
+
+function buildPracticeCell(cell, label, studentId, practiceId, payload) {
+  const td = element("td", "practice-cell");
+  td.dataset.label = label;
+  td.append(buildCellContent(cell, studentId, practiceId, payload));
   return td;
 }
 
@@ -369,7 +426,15 @@ function buildBody(payload) {
       const cell = studentRow.cells.find(
         (entry) => entry.practiceId === practice.id,
       ) ?? { status: "pending", date: null };
-      row.append(buildPracticeCell(cell, practice.title));
+      row.append(
+        buildPracticeCell(
+          cell,
+          practice.title,
+          studentRow.studentId,
+          practice.id,
+          payload,
+        ),
+      );
     }
 
     row.append(summaryCell("Lliurats", studentRow.totals.done));

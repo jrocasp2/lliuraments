@@ -36,6 +36,18 @@ export function formatDate(isoDate) {
 }
 
 /**
+ * Local calendar date of a Date as `YYYY-MM-DD`, using the local year, month
+ * and day. Never uses `toISOString()`, so the day never shifts near midnight
+ * in non-UTC time zones.
+ */
+export function toIsoDate(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+/**
  * True only for a real calendar date written `YYYY-MM-DD`. The string is
  * parsed back through UTC so impossible dates such as `2026-02-30` fail.
  */
@@ -270,6 +282,47 @@ function findDelivery(deliveries, studentId, practiceId) {
     (delivery) =>
       delivery.studentId === studentId && delivery.practiceId === practiceId,
   );
+}
+
+function isPositiveInteger(value) {
+  return typeof value === "number" && Number.isInteger(value) && value > 0;
+}
+
+/**
+ * Mark a delivery for a `(studentId, practiceId)` pair. Returns a new data
+ * object and never mutates the input. A pair that already has a delivery is
+ * locked, so a second mark is rejected with `reason: "locked"`.
+ */
+export function markDelivery(data, input) {
+  const { practices, students, deliveries } = normalizeData(data);
+  const studentId = input?.studentId;
+  const practiceId = input?.practiceId;
+  const date = input?.date;
+  if (
+    !isPositiveInteger(studentId) ||
+    !isPositiveInteger(practiceId) ||
+    !isValidDate(date)
+  ) {
+    return { ok: false, reason: "invalid" };
+  }
+  if (!students.some((student) => student.id === studentId)) {
+    return { ok: false, reason: "missing" };
+  }
+  if (!practices.some((practice) => practice.id === practiceId)) {
+    return { ok: false, reason: "missing" };
+  }
+  if (findDelivery(deliveries, studentId, practiceId)) {
+    return { ok: false, reason: "locked" };
+  }
+  return {
+    ok: true,
+    data: {
+      ...data,
+      practices,
+      students,
+      deliveries: [...deliveries, { studentId, practiceId, date }],
+    },
+  };
 }
 
 /**

@@ -5,6 +5,7 @@ import {
   daysLeft,
   formatDate,
   isValidDate,
+  toIsoDate,
   buildGrid,
   addStudent,
   updateStudent,
@@ -12,6 +13,7 @@ import {
   addPractice,
   updatePractice,
   deletePractice,
+  markDelivery,
 } from "../webs/lliuraments.js";
 
 test("computeStatus treats the same day as done", () => {
@@ -494,4 +496,170 @@ test("practice mutations never mutate the input object", () => {
   deletePractice(practiceFixture, 1);
 
   assert.deepEqual(practiceFixture, before);
+});
+
+test("toIsoDate returns the local date early and late in the day", () => {
+  assert.equal(toIsoDate(new Date(2026, 2, 17, 0, 5)), "2026-03-17");
+  assert.equal(toIsoDate(new Date(2026, 2, 17, 23, 55)), "2026-03-17");
+});
+
+test("toIsoDate pads single-digit months and days", () => {
+  assert.equal(toIsoDate(new Date(2026, 0, 5, 12, 0)), "2026-01-05");
+});
+
+const deliveryFixture = {
+  practices: [
+    { id: 1, title: "Fitxers", dueDate: "2026-03-15" },
+    { id: 2, title: "Usuaris", dueDate: "2026-03-20" },
+  ],
+  students: [
+    { id: 1, name: "Aitana Ruiz", group: "2SMIR" },
+    { id: 2, name: "Bru Soler", group: "2SMIR" },
+  ],
+  deliveries: [
+    { studentId: 1, practiceId: 1, date: "2026-03-15" },
+    { studentId: 2, practiceId: 1, date: "2026-03-10" },
+  ],
+};
+
+test("markDelivery adds the delivery for a pending pair", () => {
+  const result = markDelivery(deliveryFixture, {
+    studentId: 1,
+    practiceId: 2,
+    date: "2026-03-20",
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.data.deliveries.length, 3);
+  assert.deepEqual(result.data.deliveries.at(-1), {
+    studentId: 1,
+    practiceId: 2,
+    date: "2026-03-20",
+  });
+});
+
+test("markDelivery on the due date is done and a later date is late", () => {
+  const onTime = markDelivery(deliveryFixture, {
+    studentId: 1,
+    practiceId: 2,
+    date: "2026-03-20",
+  });
+  const onTimeCell = buildGrid(onTime.data, "2026-03-18")
+    .rows.find((row) => row.studentId === 1)
+    .cells.find((cell) => cell.practiceId === 2);
+  assert.equal(onTimeCell.status, "done");
+
+  const late = markDelivery(deliveryFixture, {
+    studentId: 1,
+    practiceId: 2,
+    date: "2026-03-21",
+  });
+  const lateCell = buildGrid(late.data, "2026-03-18")
+    .rows.find((row) => row.studentId === 1)
+    .cells.find((cell) => cell.practiceId === 2);
+  assert.equal(lateCell.status, "late");
+});
+
+test("markDelivery updates the student totals and the practice percent", () => {
+  const before = buildGrid(deliveryFixture, "2026-03-18");
+  assert.deepEqual(
+    before.rows.find((row) => row.studentId === 1).totals,
+    { done: 1, late: 0, pending: 1 },
+  );
+  assert.equal(
+    before.practiceTotals.find((entry) => entry.practiceId === 2).percent,
+    0,
+  );
+
+  const result = markDelivery(deliveryFixture, {
+    studentId: 1,
+    practiceId: 2,
+    date: "2026-03-19",
+  });
+  const after = buildGrid(result.data, "2026-03-18");
+  assert.deepEqual(
+    after.rows.find((row) => row.studentId === 1).totals,
+    { done: 2, late: 0, pending: 0 },
+  );
+  assert.equal(
+    after.practiceTotals.find((entry) => entry.practiceId === 2).percent,
+    50,
+  );
+});
+
+test("markDelivery rejects a second mark of the same pair as locked", () => {
+  const first = markDelivery(deliveryFixture, {
+    studentId: 1,
+    practiceId: 2,
+    date: "2026-03-20",
+  });
+  const snapshot = structuredClone(first.data);
+
+  const second = markDelivery(first.data, {
+    studentId: 1,
+    practiceId: 2,
+    date: "2026-03-21",
+  });
+  assert.deepEqual(second, { ok: false, reason: "locked" });
+  assert.deepEqual(first.data, snapshot);
+
+  const existing = markDelivery(deliveryFixture, {
+    studentId: 1,
+    practiceId: 1,
+    date: "2026-03-14",
+  });
+  assert.deepEqual(existing, { ok: false, reason: "locked" });
+});
+
+test("markDelivery returns missing for an unknown student or practice", () => {
+  assert.deepEqual(
+    markDelivery(deliveryFixture, {
+      studentId: 99,
+      practiceId: 2,
+      date: "2026-03-20",
+    }),
+    { ok: false, reason: "missing" },
+  );
+  assert.deepEqual(
+    markDelivery(deliveryFixture, {
+      studentId: 1,
+      practiceId: 99,
+      date: "2026-03-20",
+    }),
+    { ok: false, reason: "missing" },
+  );
+});
+
+test("markDelivery rejects invalid ids and dates", () => {
+  const cases = [
+    { studentId: 1.5, practiceId: 2, date: "2026-03-20" },
+    { studentId: "1", practiceId: 2, date: "2026-03-20" },
+    { studentId: 0, practiceId: 2, date: "2026-03-20" },
+    { studentId: -1, practiceId: 2, date: "2026-03-20" },
+    { studentId: 1, practiceId: 2.5, date: "2026-03-20" },
+    { studentId: 1, practiceId: 2, date: undefined },
+    { studentId: 1, practiceId: 2, date: "2026-02-30" },
+    { studentId: 1, practiceId: 2, date: "18/12/2026" },
+  ];
+  for (const input of cases) {
+    assert.deepEqual(markDelivery(deliveryFixture, input), {
+      ok: false,
+      reason: "invalid",
+    });
+  }
+});
+
+test("markDelivery does not mutate its input and keeps delivery order", () => {
+  const before = structuredClone(deliveryFixture);
+  const input = { studentId: 1, practiceId: 2, date: "2026-03-20" };
+  const inputBefore = structuredClone(input);
+
+  const result = markDelivery(deliveryFixture, input);
+
+  assert.deepEqual(input, inputBefore);
+  assert.deepEqual(deliveryFixture, before);
+  assert.deepEqual(
+    result.data.deliveries.slice(0, deliveryFixture.deliveries.length),
+    deliveryFixture.deliveries,
+  );
 });

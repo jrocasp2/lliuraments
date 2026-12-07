@@ -13,6 +13,7 @@ import {
   addPractice,
   updatePractice,
   deletePractice,
+  markDelivery,
 } from "./webs/lliuraments.js";
 
 const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -297,6 +298,40 @@ async function handleDeletePractice(req, res, dataFile, id) {
   return saveAndRespond(res, dataFile, result.data);
 }
 
+async function handleMarkDelivery(req, res, dataFile) {
+  let raw;
+  try {
+    raw = await readBody(req);
+  } catch (error) {
+    return sendJson(res, error.status ?? 400, { error: error.message });
+  }
+  let input;
+  try {
+    input = JSON.parse(raw);
+  } catch {
+    return sendJson(res, 400, { error: "Malformed JSON" });
+  }
+
+  let current;
+  try {
+    current = await loadData(dataFile);
+  } catch (error) {
+    return sendJson(res, error.status ?? 500, { error: error.message });
+  }
+
+  const result = markDelivery(current, input);
+  if (!result.ok) {
+    if (result.reason === "missing") {
+      return sendJson(res, 404, { error: "Student or practice not found" });
+    }
+    if (result.reason === "locked") {
+      return sendJson(res, 409, { error: "Delivery already marked" });
+    }
+    return sendJson(res, 400, { error: "Invalid delivery data" });
+  }
+  return saveAndRespond(res, dataFile, result.data);
+}
+
 async function saveAndRespond(res, dataFile, data) {
   try {
     await writeJsonFile(dataFile, data);
@@ -435,6 +470,10 @@ export function createServer(dataFile) {
         return handleUpdatePractice(req, res, dataFile, id);
       }
       return handleDeletePractice(req, res, dataFile, id);
+    }
+
+    if (req.method === "PUT" && pathname === "/api/deliveries") {
+      return handleMarkDelivery(req, res, dataFile);
     }
 
     if (pathname === "/api" || pathname.startsWith("/api/")) {

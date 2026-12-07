@@ -566,3 +566,178 @@ test("practice routes never touch data/lliuraments.json", async (t) => {
 
   assert.equal(await fs.readFile(SOURCE_DATA, "utf8"), sourceBefore);
 });
+
+function findPendingPair(stored) {
+  for (const student of stored.students) {
+    for (const practice of stored.practices) {
+      const exists = stored.deliveries.some(
+        (delivery) =>
+          delivery.studentId === student.id &&
+          delivery.practiceId === practice.id,
+      );
+      if (!exists) {
+        return { studentId: student.id, practiceId: practice.id };
+      }
+    }
+  }
+  throw new Error("fixture has no pending pair");
+}
+
+async function putDelivery(baseUrl, payload) {
+  return fetch(`${baseUrl}/api/deliveries`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: typeof payload === "string" ? payload : JSON.stringify(payload),
+  });
+}
+
+test("PUT /api/deliveries marks a pending pair and returns the full payload", async (t) => {
+  const dataFile = await copiedDataFile(t);
+  const server = await startServer(dataFile);
+  t.after(server.close);
+
+  const stored = JSON.parse(await fs.readFile(dataFile, "utf8"));
+  const pair = findPendingPair(stored);
+
+  const response = await putDelivery(server.baseUrl, {
+    studentId: pair.studentId,
+    practiceId: pair.practiceId,
+    date: "2026-12-18",
+  });
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assertFullPayload(body);
+  assert.deepEqual(
+    body.deliveries.find(
+      (delivery) =>
+        delivery.studentId === pair.studentId &&
+        delivery.practiceId === pair.practiceId,
+    ),
+    { studentId: pair.studentId, practiceId: pair.practiceId, date: "2026-12-18" },
+  );
+  assert.equal(body.deliveries.length, stored.deliveries.length + 1);
+
+  const written = JSON.parse(await fs.readFile(dataFile, "utf8"));
+  assert.deepEqual(written.deliveries, body.deliveries);
+});
+
+test("PUT /api/deliveries rejects invalid payloads with 400 and keeps the file", async (t) => {
+  const dataFile = await copiedDataFile(t);
+  const server = await startServer(dataFile);
+  t.after(server.close);
+
+  const before = await fs.readFile(dataFile, "utf8");
+  const stored = JSON.parse(before);
+  const pair = findPendingPair(stored);
+
+  const cases = [
+    { practiceId: pair.practiceId, date: "2026-12-18" },
+    { studentId: pair.studentId, date: "2026-12-18" },
+    { studentId: 1.5, practiceId: pair.practiceId, date: "2026-12-18" },
+    { studentId: "1", practiceId: pair.practiceId, date: "2026-12-18" },
+    { studentId: pair.studentId, practiceId: 2.5, date: "2026-12-18" },
+    { studentId: pair.studentId, practiceId: 0, date: "2026-12-18" },
+    { studentId: pair.studentId, practiceId: pair.practiceId },
+    { studentId: pair.studentId, practiceId: pair.practiceId, date: "2026-02-30" },
+    { studentId: pair.studentId, practiceId: pair.practiceId, date: "18/12/2026" },
+    {
+      studentId: pair.studentId,
+      practiceId: pair.practiceId,
+      date: "2026-12-18",
+      pad: "x".repeat(101 * 1024),
+    },
+  ];
+
+  for (const testCase of cases) {
+    const response = await putDelivery(server.baseUrl, testCase);
+    const body = await response.json();
+    assert.equal(response.status, 400);
+    assert.equal(typeof body.error, "string");
+    assert.ok(body.error.length > 0);
+    assert.equal(await fs.readFile(dataFile, "utf8"), before);
+  }
+
+  const malformed = await putDelivery(server.baseUrl, '{ "studentId": ');
+  const malformedBody = await malformed.json();
+  assert.equal(malformed.status, 400);
+  assert.equal(typeof malformedBody.error, "string");
+  assert.equal(await fs.readFile(dataFile, "utf8"), before);
+});
+
+test("PUT /api/deliveries answers 404 for an unknown student or practice", async (t) => {
+  const dataFile = await copiedDataFile(t);
+  const server = await startServer(dataFile);
+  t.after(server.close);
+
+  const before = await fs.readFile(dataFile, "utf8");
+  const stored = JSON.parse(before);
+  const pair = findPendingPair(stored);
+  const maxStudentId = Math.max(...stored.students.map((student) => student.id));
+  const maxPracticeId = Math.max(
+    ...stored.practices.map((practice) => practice.id),
+  );
+
+  const cases = [
+    { studentId: maxStudentId + 100, practiceId: pair.practiceId, date: "2026-12-18" },
+    { studentId: pair.studentId, practiceId: maxPracticeId + 100, date: "2026-12-18" },
+  ];
+
+  for (const testCase of cases) {
+    const response = await putDelivery(server.baseUrl, testCase);
+    const body = await response.json();
+    assert.equal(response.status, 404);
+    assert.equal(typeof body.error, "string");
+    assert.ok(body.error.length > 0);
+    assert.equal(await fs.readFile(dataFile, "utf8"), before);
+  }
+});
+
+test("PUT /api/deliveries rejects a second mark of the same pair with 409", async (t) => {
+  const dataFile = await copiedDataFile(t);
+  const server = await startServer(dataFile);
+  t.after(server.close);
+
+  const stored = JSON.parse(await fs.readFile(dataFile, "utf8"));
+  const pair = findPendingPair(stored);
+
+  const first = await putDelivery(server.baseUrl, {
+    studentId: pair.studentId,
+    practiceId: pair.practiceId,
+    date: "2026-12-18",
+  });
+  assert.equal(first.status, 200);
+
+  const afterFirst = await fs.readFile(dataFile, "utf8");
+
+  const second = await putDelivery(server.baseUrl, {
+    studentId: pair.studentId,
+    practiceId: pair.practiceId,
+    date: "2026-12-19",
+  });
+  const body = await second.json();
+
+  assert.equal(second.status, 409);
+  assert.equal(typeof body.error, "string");
+  assert.ok(body.error.length > 0);
+  assert.equal(await fs.readFile(dataFile, "utf8"), afterFirst);
+});
+
+test("delivery routes never touch data/lliuraments.json", async (t) => {
+  const sourceBefore = await fs.readFile(SOURCE_DATA, "utf8");
+  const dataFile = await copiedDataFile(t);
+  const server = await startServer(dataFile);
+  t.after(server.close);
+
+  const stored = JSON.parse(await fs.readFile(dataFile, "utf8"));
+  const pair = findPendingPair(stored);
+
+  await putDelivery(server.baseUrl, {
+    studentId: pair.studentId,
+    practiceId: pair.practiceId,
+    date: "2026-12-18",
+  });
+
+  assert.equal(await fs.readFile(SOURCE_DATA, "utf8"), sourceBefore);
+});
