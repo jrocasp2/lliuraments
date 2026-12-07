@@ -264,6 +264,112 @@ main,
   font-size: 0.78rem;
 }
 
+/* Students */
+
+.student-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.student-name {
+  min-width: 0;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.student-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.link-button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.link-button:hover {
+  color: #1e3a8a;
+}
+
+.link-button--danger {
+  color: var(--color-danger);
+}
+
+.student-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.student-edit-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.field--inline {
+  font-size: 0.8rem;
+}
+
+.field-label {
+  color: var(--color-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.field input {
+  min-width: 10rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.button {
+  padding: var(--space-2) var(--space-4);
+  border: none;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-accent);
+  color: #ffffff;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button:hover {
+  background-color: #1e3a8a;
+}
+
+.button--small {
+  padding: var(--space-1) var(--space-3);
+  font-size: 0.8rem;
+}
+
 /* Badges */
 
 .badge {
@@ -371,6 +477,12 @@ main,
     border-bottom: 1px solid var(--color-border);
     background-color: var(--color-surface-muted);
     overflow-wrap: anywhere;
+  }
+
+  .student-name {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
   }
 
   .grid-table tbody td,

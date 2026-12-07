@@ -189,3 +189,195 @@ test("static files are served from webs and traversal is refused", async (t) => 
     assert.ok(!response.body.includes("createServer"));
   }
 });
+
+function assertFullPayload(body) {
+  assert.ok(Array.isArray(body.students));
+  assert.ok(Array.isArray(body.practices));
+  assert.ok(Array.isArray(body.deliveries));
+  assert.ok(Array.isArray(body.rows));
+  assert.ok(Array.isArray(body.practiceTotals));
+  assert.deepEqual(Object.keys(body.rows[0]).sort(), [
+    "cells",
+    "group",
+    "name",
+    "studentId",
+    "totals",
+  ]);
+}
+
+test("POST /api/students adds a student with max id + 1", async (t) => {
+  const dataFile = await copiedDataFile(t);
+  const server = await startServer(dataFile);
+  t.after(server.close);
+
+  const stored = JSON.parse(await fs.readFile(dataFile, "utf8"));
+  const maxId = Math.max(...stored.students.map((student) => student.id));
+
+  const response = await fetch(`${server.baseUrl}/api/students`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "  Fàtima  ", group: "  2SMIR  " }),
+  });
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assertFullPayload(body);
+  assert.deepEqual(body.students.at(-1), {
+    id: maxId + 1,
+    name: "Fàtima",
+    group: "2SMIR",
+  });
+
+  const written = JSON.parse(await fs.readFile(dataFile, "utf8"));
+  assert.deepEqual(written.students.at(-1), body.students.at(-1));
+});
+
+test("POST /api/students stores a missing group as empty", async (t) => {
+  const dataFile = await copiedDataFile(t);
+  const server = await startServer(dataFile);
+  t.after(server.close);
+
+  const response = await fetch(`${server.baseUrl}/api/students`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Sense Grup" }),
+  });
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.students.at(-1).group, "");
+});
+
+test("PUT /api/students/:id updates name and group keeping deliveries", async (t) => {
+  const dataFile = await copiedDataFile(t);
+  const server = await startServer(dataFile);
+  t.after(server.close);
+
+  const stored = JSON.parse(await fs.readFile(dataFile, "utf8"));
+  const student = stored.students[0];
+  const beforeDeliveries = stored.deliveries.filter(
+    (delivery) => delivery.studentId === student.id,
+  );
+
+  const response = await fetch(
+    `${server.baseUrl}/api/students/${student.id}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Nom Nou", group: "Grup Nou" }),
+    },
+  );
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assertFullPayload(body);
+  assert.deepEqual(
+    body.students.find((entry) => entry.id === student.id),
+    { id: student.id, name: "Nom Nou", group: "Grup Nou" },
+  );
+  assert.deepEqual(
+    body.deliveries.filter((delivery) => delivery.studentId === student.id),
+    beforeDeliveries,
+  );
+});
+
+test("DELETE /api/students/:id removes the student and their deliveries", async (t) => {
+  const dataFile = await copiedDataFile(t);
+  const server = await startServer(dataFile);
+  t.after(server.close);
+
+  const stored = JSON.parse(await fs.readFile(dataFile, "utf8"));
+  const studentId = stored.students[0].id;
+
+  const response = await fetch(
+    `${server.baseUrl}/api/students/${studentId}`,
+    { method: "DELETE" },
+  );
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assertFullPayload(body);
+  assert.ok(!body.students.some((entry) => entry.id === studentId));
+  assert.ok(
+    !body.deliveries.some((delivery) => delivery.studentId === studentId),
+  );
+
+  const written = JSON.parse(await fs.readFile(dataFile, "utf8"));
+  assert.ok(!written.students.some((entry) => entry.id === studentId));
+  assert.ok(
+    !written.deliveries.some((delivery) => delivery.studentId === studentId),
+  );
+});
+
+test("invalid student payloads answer 400 and leave the file unchanged", async (t) => {
+  const dataFile = await copiedDataFile(t);
+  const server = await startServer(dataFile);
+  t.after(server.close);
+
+  const before = await fs.readFile(dataFile, "utf8");
+  const stored = JSON.parse(before);
+  const existingName = stored.students[0].name;
+
+  const cases = [
+    {
+      url: `${server.baseUrl}/api/students`,
+      method: "POST",
+      body: JSON.stringify({ name: "   ", group: "2SMIR" }),
+    },
+    {
+      url: `${server.baseUrl}/api/students`,
+      method: "POST",
+      body: JSON.stringify({ name: existingName.toUpperCase(), group: "2SMIR" }),
+    },
+    {
+      url: `${server.baseUrl}/api/students`,
+      method: "POST",
+      body: JSON.stringify({ name: "x".repeat(101 * 1024) }),
+    },
+    {
+      url: `${server.baseUrl}/api/students`,
+      method: "POST",
+      body: '{ "name": ',
+    },
+  ];
+
+  for (const testCase of cases) {
+    const response = await fetch(testCase.url, {
+      method: testCase.method,
+      headers: { "Content-Type": "application/json" },
+      body: testCase.body,
+    });
+    const body = await response.json();
+    assert.equal(response.status, 400);
+    assert.equal(typeof body.error, "string");
+    assert.ok(body.error.length > 0);
+    assert.equal(await fs.readFile(dataFile, "utf8"), before);
+  }
+});
+
+test("student routes answer 404 for an unknown or non-numeric id", async (t) => {
+  const dataFile = await copiedDataFile(t);
+  const server = await startServer(dataFile);
+  t.after(server.close);
+
+  const before = await fs.readFile(dataFile, "utf8");
+
+  for (const [method, id] of [
+    ["PUT", "999"],
+    ["DELETE", "999"],
+    ["PUT", "abc"],
+    ["DELETE", "abc"],
+  ]) {
+    const response = await fetch(`${server.baseUrl}/api/students/${id}`, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: method === "PUT" ? JSON.stringify({ name: "X" }) : undefined,
+    });
+    const body = await response.json();
+    assert.equal(response.status, 404);
+    assert.equal(typeof body.error, "string");
+    assert.ok(body.error.length > 0);
+  }
+
+  assert.equal(await fs.readFile(dataFile, "utf8"), before);
+});

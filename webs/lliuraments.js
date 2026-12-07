@@ -43,6 +43,108 @@ function normalizeData(data) {
   };
 }
 
+function normalizeName(name) {
+  return typeof name === "string" ? name.trim() : "";
+}
+
+function normalizeGroup(group) {
+  return typeof group === "string" ? group.trim() : "";
+}
+
+function nextStudentId(students) {
+  const ids = students
+    .map((student) => student.id)
+    .filter((id) => typeof id === "number" && Number.isFinite(id));
+  return ids.length === 0 ? 1 : Math.max(...ids) + 1;
+}
+
+/**
+ * A name is valid when it is a non-blank string after trimming and does not
+ * duplicate another student's name, compared case-insensitively. Both add and
+ * update use this one rule; `ignoreId` skips the student being edited.
+ */
+function isValidName(name, students, ignoreId = null) {
+  const trimmed = normalizeName(name);
+  if (trimmed === "") {
+    return false;
+  }
+  const lower = trimmed.toLowerCase();
+  return !students.some(
+    (student) =>
+      student.id !== ignoreId &&
+      normalizeName(student.name).toLowerCase() === lower,
+  );
+}
+
+/** Add a student, returning a new data object and never mutating the input. */
+export function addStudent(data, input) {
+  const { practices, students, deliveries } = normalizeData(data);
+  const name = normalizeName(input?.name);
+  if (!isValidName(name, students)) {
+    return { ok: false, reason: "invalid" };
+  }
+  const student = {
+    id: nextStudentId(students),
+    name,
+    group: normalizeGroup(input?.group),
+  };
+  return {
+    ok: true,
+    data: {
+      ...data,
+      practices,
+      students: [...students, student],
+      deliveries,
+    },
+  };
+}
+
+/** Update a student's name and group, keeping its id and its deliveries. */
+export function updateStudent(data, id, input) {
+  const { practices, students, deliveries } = normalizeData(data);
+  const existing = students.find((student) => student.id === id);
+  if (!existing) {
+    return { ok: false, reason: "missing" };
+  }
+  const name = normalizeName(input?.name);
+  if (!isValidName(name, students, id)) {
+    return { ok: false, reason: "invalid" };
+  }
+  const updated = {
+    ...existing,
+    name,
+    group: normalizeGroup(input?.group),
+  };
+  return {
+    ok: true,
+    data: {
+      ...data,
+      practices,
+      students: students.map((student) =>
+        student.id === id ? updated : student,
+      ),
+      deliveries,
+    },
+  };
+}
+
+/** Delete a student together with every delivery that belongs to them. */
+export function deleteStudent(data, id) {
+  const { practices, students, deliveries } = normalizeData(data);
+  if (!students.some((student) => student.id === id)) {
+    return { ok: false, reason: "missing" };
+  }
+  return {
+    ok: true,
+    data: {
+      ...data,
+      practices,
+      students: students.filter((student) => student.id !== id),
+      deliveries: deliveries.filter((delivery) => delivery.studentId !== id),
+    },
+  };
+}
+
 function findDelivery(deliveries, studentId, practiceId) {
   return deliveries.find(
     (delivery) =>

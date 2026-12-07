@@ -5,7 +5,12 @@ import { createServer as createHttpServer } from "node:http";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildGrid } from "./webs/lliuraments.js";
+import {
+  buildGrid,
+  addStudent,
+  updateStudent,
+  deleteStudent,
+} from "./webs/lliuraments.js";
 
 const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const WEBS_DIR = path.join(ROOT_DIR, "webs");
@@ -63,6 +68,169 @@ function normalizeData(data) {
     students: Array.isArray(data.students) ? data.students : [],
     deliveries: Array.isArray(data.deliveries) ? data.deliveries : [],
   };
+}
+
+function payloadFor(data) {
+  const normalized = normalizeData(data);
+  const grid = buildGrid(normalized, localToday());
+  return {
+    students: normalized.students,
+    practices: normalized.practices,
+    deliveries: normalized.deliveries,
+    rows: grid.rows,
+    practiceTotals: grid.practiceTotals,
+  };
+}
+
+const MAX_BODY_BYTES = 100 * 1024;
+
+function httpError(status, message) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+}
+
+/**
+ * Read the request body. Bodies over 100 kB are drained and rejected with a
+ * 400 status so the client still receives a proper error response.
+ */
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size <= MAX_BODY_BYTES) {
+        chunks.push(chunk);
+      }
+    });
+    req.on("end", () => {
+      if (size > MAX_BODY_BYTES) {
+        reject(httpError(400, "Request body too large"));
+        return;
+      }
+      resolve(Buffer.concat(chunks).toString("utf8"));
+    });
+    req.on("error", reject);
+  });
+}
+
+/** Read and validate the data file, creating an empty one on first run. */
+async function loadData(dataFile) {
+  let data;
+  try {
+    data = await readData(dataFile);
+  } catch (error) {
+    if (error.status === 400) {
+      throw error;
+    }
+    if (error.code === "ENOENT") {
+      data = { practices: [], students: [], deliveries: [] };
+      try {
+        await writeJsonFile(dataFile, data);
+      } catch {
+        throw httpError(500, "Could not write data file");
+      }
+    } else {
+      throw httpError(500, "Could not read data file");
+    }
+  }
+
+  if (!validateData(data)) {
+    throw httpError(400, "Invalid data");
+  }
+  return normalizeData(data);
+}
+
+async function handleAddStudent(req, res, dataFile) {
+  let raw;
+  try {
+    raw = await readBody(req);
+  } catch (error) {
+    return sendJson(res, error.status ?? 400, { error: error.message });
+  }
+  let input;
+  try {
+    input = JSON.parse(raw);
+  } catch {
+    return sendJson(res, 400, { error: "Malformed JSON" });
+  }
+
+  let current;
+  try {
+    current = await loadData(dataFile);
+  } catch (error) {
+    return sendJson(res, error.status ?? 500, { error: error.message });
+  }
+
+  const result = addStudent(current, input);
+  if (!result.ok) {
+    return sendJson(res, 400, { error: "Invalid student data" });
+  }
+  return saveAndRespond(res, dataFile, result.data);
+}
+
+async function handleUpdateStudent(req, res, dataFile, id) {
+  let raw;
+  try {
+    raw = await readBody(req);
+  } catch (error) {
+    return sendJson(res, error.status ?? 400, { error: error.message });
+  }
+  let input;
+  try {
+    input = JSON.parse(raw);
+  } catch {
+    return sendJson(res, 400, { error: "Malformed JSON" });
+  }
+
+  let current;
+  try {
+    current = await loadData(dataFile);
+  } catch (error) {
+    return sendJson(res, error.status ?? 500, { error: error.message });
+  }
+
+  const result = updateStudent(current, id, input);
+  if (!result.ok) {
+    if (result.reason === "missing") {
+      return sendJson(res, 404, { error: "Student not found" });
+    }
+    return sendJson(res, 400, { error: "Invalid student data" });
+  }
+  return saveAndRespond(res, dataFile, result.data);
+}
+
+async function handleDeleteStudent(req, res, dataFile, id) {
+  req.resume();
+
+  let current;
+  try {
+    current = await loadData(dataFile);
+  } catch (error) {
+    return sendJson(res, error.status ?? 500, { error: error.message });
+  }
+
+  const result = deleteStudent(current, id);
+  if (!result.ok) {
+    return sendJson(res, 404, { error: "Student not found" });
+  }
+  return saveAndRespond(res, dataFile, result.data);
+}
+
+async function saveAndRespond(res, dataFile, data) {
+  try {
+    await writeJsonFile(dataFile, data);
+  } catch {
+    return sendJson(res, 500, { error: "Could not write data file" });
+  }
+  let payload;
+  try {
+    payload = payloadFor(data);
+  } catch {
+    return sendJson(res, 400, { error: "Invalid data" });
+  }
+  return sendJson(res, 200, payload);
 }
 
 async function writeJsonFile(dataFile, data) {
@@ -135,43 +303,39 @@ export function createServer(dataFile) {
     }
 
     if (req.method === "GET" && pathname === "/api/data") {
-      let data;
+      let normalized;
       try {
-        data = await readData(dataFile);
+        normalized = await loadData(dataFile);
       } catch (error) {
-        if (error.status === 400) {
-          return sendJson(res, 400, { error: error.message });
-        }
-        if (error.code === "ENOENT") {
-          data = { practices: [], students: [], deliveries: [] };
-          try {
-            await writeJsonFile(dataFile, data);
-          } catch {
-            return sendJson(res, 500, { error: "Could not write data file" });
-          }
-        } else {
-          return sendJson(res, 500, { error: "Could not read data file" });
-        }
+        return sendJson(res, error.status ?? 500, { error: error.message });
       }
-
-      if (!validateData(data)) {
-        return sendJson(res, 400, { error: "Invalid data" });
-      }
-
-      const normalized = normalizeData(data);
-      let grid;
+      let payload;
       try {
-        grid = buildGrid(normalized, localToday());
+        payload = payloadFor(normalized);
       } catch {
         return sendJson(res, 400, { error: "Invalid data" });
       }
-      return sendJson(res, 200, {
-        students: normalized.students,
-        practices: normalized.practices,
-        deliveries: normalized.deliveries,
-        rows: grid.rows,
-        practiceTotals: grid.practiceTotals,
-      });
+      return sendJson(res, 200, payload);
+    }
+
+    if (req.method === "POST" && pathname === "/api/students") {
+      return handleAddStudent(req, res, dataFile);
+    }
+
+    if (
+      (req.method === "PUT" || req.method === "DELETE") &&
+      pathname.startsWith("/api/students/")
+    ) {
+      const rawId = pathname.slice("/api/students/".length);
+      const id = /^\d+$/.test(rawId) ? Number(rawId) : null;
+      if (id === null) {
+        req.resume();
+        return sendNotFound(res);
+      }
+      if (req.method === "PUT") {
+        return handleUpdateStudent(req, res, dataFile, id);
+      }
+      return handleDeleteStudent(req, res, dataFile, id);
     }
 
     if (pathname === "/api" || pathname.startsWith("/api/")) {

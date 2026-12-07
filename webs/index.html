@@ -17,6 +17,20 @@
         <p id="status" class="status" role="status" aria-live="polite">Carregant les dades…</p>
         <div id="grid"></div>
       </section>
+      <section class="card" aria-labelledby="students-title">
+        <h2 id="students-title">Alumnes</h2>
+        <form id="add-student-form" class="student-form">
+          <label class="field" for="new-student-name">
+            <span class="field-label">Nom</span>
+            <input id="new-student-name" name="name" type="text" required />
+          </label>
+          <label class="field" for="new-student-group">
+            <span class="field-label">Grup</span>
+            <input id="new-student-group" name="group" type="text" />
+          </label>
+          <button type="submit" class="button">Afegeix alumne</button>
+        </form>
+      </section>
     </main>
     <footer class="app-footer">
       <p>Dades desades al fitxer del servidor.</p>

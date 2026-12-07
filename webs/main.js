@@ -6,8 +6,13 @@ const STATUS_LABELS = {
   pending: "Pendent",
 };
 
+const SAVE_ERROR = "No s'ha pogut desar el canvi. Torna-ho a provar.";
+
 const statusEl = document.getElementById("status");
 const gridEl = document.getElementById("grid");
+const addForm = document.getElementById("add-student-form");
+const newNameInput = document.getElementById("new-student-name");
+const newGroupInput = document.getElementById("new-student-group");
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -24,6 +29,146 @@ function setStatus(message, isError = false) {
   statusEl.textContent = message;
   statusEl.hidden = message === "";
   statusEl.classList.toggle("status--error", isError);
+}
+
+async function sendRequest(url, options) {
+  const response = await fetch(url, { cache: "no-store", ...options });
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return response.json();
+}
+
+function applyPayload(payload) {
+  renderGrid(payload);
+  setStatus("");
+}
+
+function startEdit(nameCell, studentRow, payload) {
+  const form = document.createElement("form");
+  form.className = "student-edit-form";
+
+  const nameLabel = element("label", "field field--inline");
+  nameLabel.append(element("span", "field-label", "Nom"));
+  const nameInput = document.createElement("input");
+  nameInput.type = "text";
+  nameInput.value = studentRow.name;
+  nameInput.required = true;
+  nameLabel.append(nameInput);
+
+  const groupLabel = element("label", "field field--inline");
+  groupLabel.append(element("span", "field-label", "Grup"));
+  const groupInput = document.createElement("input");
+  groupInput.type = "text";
+  groupInput.value = studentRow.group ?? "";
+  groupLabel.append(groupInput);
+
+  const actions = element("div", "student-actions");
+
+  const saveButton = element("button", "button button--small", "Desa");
+  saveButton.type = "submit";
+
+  const cancelButton = element("button", "link-button", "Cancel·la");
+  cancelButton.type = "button";
+  cancelButton.addEventListener("click", () => renderGrid(payload));
+
+  actions.append(saveButton, cancelButton);
+  form.append(nameLabel, groupLabel, actions);
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      const updated = await sendRequest(
+        `/api/students/${studentRow.studentId}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: nameInput.value,
+            group: groupInput.value,
+          }),
+        },
+      );
+      applyPayload(updated);
+    } catch {
+      setStatus(SAVE_ERROR, true);
+    }
+  });
+
+  nameCell.replaceChildren(form);
+}
+
+async function deleteStudentRow(studentRow) {
+  const confirmed = window.confirm(
+    "Vols eliminar aquest alumne i tots els seus lliuraments?",
+  );
+  if (!confirmed) {
+    return;
+  }
+  try {
+    const payload = await sendRequest(
+      `/api/students/${studentRow.studentId}`,
+      { method: "DELETE" },
+    );
+    applyPayload(payload);
+  } catch {
+    setStatus(SAVE_ERROR, true);
+  }
+}
+
+function buildNameCell(studentRow, payload) {
+  const nameCell = document.createElement("th");
+  nameCell.scope = "row";
+  nameCell.className = "student-head";
+
+  const line = element("div", "student-line");
+  line.append(element("span", "student-name", studentRow.name));
+  if (studentRow.group) {
+    line.append(element("span", "student-group", studentRow.group));
+  }
+
+  const actions = element("div", "student-actions");
+
+  const editButton = element("button", "link-button", "Edita");
+  editButton.type = "button";
+  editButton.addEventListener("click", () =>
+    startEdit(nameCell, studentRow, payload),
+  );
+
+  const deleteButton = element(
+    "button",
+    "link-button link-button--danger",
+    "Elimina",
+  );
+  deleteButton.type = "button";
+  deleteButton.addEventListener("click", () => deleteStudentRow(studentRow));
+
+  actions.append(editButton, deleteButton);
+  line.append(actions);
+  nameCell.append(line);
+  return nameCell;
+}
+
+async function addStudent(event) {
+  event.preventDefault();
+  try {
+    const payload = await sendRequest("/api/students", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: newNameInput.value,
+        group: newGroupInput.value,
+      }),
+    });
+    applyPayload(payload);
+    addForm.reset();
+  } catch {
+    setStatus(SAVE_ERROR, true);
+  }
+}
+
+if (addForm) {
+  addForm.addEventListener("submit", addStudent);
 }
 
 function daysLeftLabel(days) {
@@ -97,13 +242,7 @@ function buildBody(payload) {
 
   for (const studentRow of payload.rows) {
     const row = document.createElement("tr");
-
-    const nameCell = document.createElement("th");
-    nameCell.scope = "row";
-    nameCell.className = "student-head";
-    nameCell.append(element("span", "student-name", studentRow.name));
-    nameCell.append(element("span", "student-group", studentRow.group));
-    row.append(nameCell);
+    row.append(buildNameCell(studentRow, payload));
 
     for (const practice of payload.practices) {
       const cell = studentRow.cells.find(

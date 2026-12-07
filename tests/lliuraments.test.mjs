@@ -5,6 +5,9 @@ import {
   daysLeft,
   formatDate,
   buildGrid,
+  addStudent,
+  updateStudent,
+  deleteStudent,
 } from "../webs/lliuraments.js";
 
 test("computeStatus treats the same day as done", () => {
@@ -153,4 +156,132 @@ test("buildGrid marks a student with no deliveries pending everywhere", () => {
     practiceTotals.map((entry) => entry.percent),
     [0, 0],
   );
+});
+
+const studentsFixture = {
+  practices: [{ id: 1, title: "Fitxers", dueDate: "2026-03-15" }],
+  students: [
+    { id: 1, name: "Aitana Ruiz", group: "2SMIR" },
+    { id: 2, name: "Bru Soler", group: "2ASIX" },
+  ],
+  deliveries: [
+    { studentId: 1, practiceId: 1, date: "2026-03-10" },
+    { studentId: 2, practiceId: 1, date: "2026-03-20" },
+  ],
+};
+
+test("addStudent assigns id 1 on an empty list", () => {
+  const empty = { practices: [], students: [], deliveries: [] };
+  const result = addStudent(empty, { name: "Nova", group: "2SMIR" });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.data.students, [
+    { id: 1, name: "Nova", group: "2SMIR" },
+  ]);
+});
+
+test("addStudent assigns max existing id plus one", () => {
+  const result = addStudent(studentsFixture, { name: "Carla", group: "2SMIR" });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.data.students.at(-1), {
+    id: 3,
+    name: "Carla",
+    group: "2SMIR",
+  });
+});
+
+test("addStudent trims name and group and stores a missing group as empty", () => {
+  const trimmed = addStudent(studentsFixture, {
+    name: "  Dora  ",
+    group: "  2SMIR  ",
+  });
+  assert.deepEqual(trimmed.data.students.at(-1), {
+    id: 3,
+    name: "Dora",
+    group: "2SMIR",
+  });
+
+  const missing = addStudent(studentsFixture, { name: "Eva" });
+  assert.equal(missing.data.students.at(-1).group, "");
+});
+
+test("addStudent rejects a blank name", () => {
+  for (const name of ["", "   ", undefined, 42]) {
+    const result = addStudent(studentsFixture, { name, group: "2SMIR" });
+    assert.deepEqual(result, { ok: false, reason: "invalid" });
+  }
+});
+
+test("addStudent rejects a duplicate name case-insensitively", () => {
+  const result = addStudent(studentsFixture, {
+    name: "  aitana RUIZ ",
+    group: "2SMIR",
+  });
+  assert.deepEqual(result, { ok: false, reason: "invalid" });
+});
+
+test("updateStudent changes name and group keeping id and deliveries", () => {
+  const result = updateStudent(studentsFixture, 1, {
+    name: "Aitana R.",
+    group: "2ASIX",
+  });
+
+  assert.equal(result.ok, true);
+  const student = result.data.students.find((entry) => entry.id === 1);
+  assert.deepEqual(student, { id: 1, name: "Aitana R.", group: "2ASIX" });
+  assert.deepEqual(
+    result.data.deliveries.filter((delivery) => delivery.studentId === 1),
+    studentsFixture.deliveries.filter((delivery) => delivery.studentId === 1),
+  );
+});
+
+test("updateStudent returns missing for an unknown id", () => {
+  const result = updateStudent(studentsFixture, 99, { name: "X" });
+  assert.deepEqual(result, { ok: false, reason: "missing" });
+});
+
+test("updateStudent rejects a duplicate name that is not itself", () => {
+  const duplicate = updateStudent(studentsFixture, 1, { name: "bru soler" });
+  assert.deepEqual(duplicate, { ok: false, reason: "invalid" });
+
+  const sameName = updateStudent(studentsFixture, 1, { name: "Aitana Ruiz" });
+  assert.equal(sameName.ok, true);
+});
+
+test("updateStudent rejects a blank name", () => {
+  const result = updateStudent(studentsFixture, 1, { name: "   " });
+  assert.deepEqual(result, { ok: false, reason: "invalid" });
+});
+
+test("deleteStudent removes the student and only that student's deliveries", () => {
+  const result = deleteStudent(studentsFixture, 1);
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(
+    result.data.students.map((student) => student.id),
+    [2],
+  );
+  assert.deepEqual(result.data.deliveries, [
+    { studentId: 2, practiceId: 1, date: "2026-03-20" },
+  ]);
+});
+
+test("deleteStudent returns missing for an unknown id", () => {
+  const result = deleteStudent(studentsFixture, 99);
+  assert.deepEqual(result, { ok: false, reason: "missing" });
+});
+
+test("student mutations never mutate the input object", () => {
+  const before = structuredClone(studentsFixture);
+
+  const addInput = { name: "Nova", group: "2SMIR" };
+  const addInputBefore = structuredClone(addInput);
+  addStudent(studentsFixture, addInput);
+  assert.deepEqual(addInput, addInputBefore);
+
+  updateStudent(studentsFixture, 1, { name: "Aitana R.", group: "2ASIX" });
+  deleteStudent(studentsFixture, 1);
+
+  assert.deepEqual(studentsFixture, before);
 });
