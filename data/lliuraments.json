@@ -1,24 +1,103 @@
 {
   "practices": [
-    { "id": 1, "title": "Fitxers i directoris", "dueDate": "2026-11-13" },
-    { "id": 2, "title": "Usuaris i permisos", "dueDate": "2026-11-27" },
-    { "id": 3, "title": "Serveis i xarxa", "dueDate": "2026-12-11" }
+    {
+      "id": 1,
+      "title": "Fitxers i directoris",
+      "dueDate": "2026-11-13"
+    },
+    {
+      "id": 2,
+      "title": "Usuaris i permisos",
+      "dueDate": "2026-11-27"
+    },
+    {
+      "id": 3,
+      "title": "Serveis i xarxa",
+      "dueDate": "2026-12-11"
+    },
+    {
+      "id": 4,
+      "title": "Pràctica demo JR Rocaspana",
+      "dueDate": "2027-02-06"
+    }
   ],
   "students": [
-    { "id": 1, "name": "Aitana Ruiz", "group": "2SMIR" },
-    { "id": 2, "name": "Bru Soler", "group": "2SMIR" },
-    { "id": 3, "name": "Clàudia Ferrer", "group": "2ASIX" },
-    { "id": 4, "name": "Damià Puig", "group": "2ASIX" },
-    { "id": 5, "name": "Ester Vidal", "group": "2SMIR" }
+    {
+      "id": 1,
+      "name": "Aitana Ruiz",
+      "group": "2SMIR"
+    },
+    {
+      "id": 2,
+      "name": "Bru Soler",
+      "group": "2SMIR"
+    },
+    {
+      "id": 3,
+      "name": "Clàudia Ferrer",
+      "group": "2ASIX"
+    },
+    {
+      "id": 4,
+      "name": "Damià Puig",
+      "group": "2ASIX"
+    },
+    {
+      "id": 5,
+      "name": "Ester Vidal",
+      "group": "2SMIR"
+    },
+    {
+      "id": 6,
+      "name": "Joan R. Rocasp",
+      "group": "2ASIX"
+    }
   ],
   "deliveries": [
-    { "studentId": 1, "practiceId": 1, "date": "2026-11-10" },
-    { "studentId": 2, "practiceId": 1, "date": "2026-11-12" },
-    { "studentId": 3, "practiceId": 1, "date": "2026-11-13" },
-    { "studentId": 4, "practiceId": 1, "date": "2026-11-16" },
-    { "studentId": 1, "practiceId": 2, "date": "2026-11-24" },
-    { "studentId": 2, "practiceId": 2, "date": "2026-11-30" },
-    { "studentId": 3, "practiceId": 2, "date": "2026-11-27" },
-    { "studentId": 1, "practiceId": 3, "date": "2026-11-28" }
+    {
+      "studentId": 1,
+      "practiceId": 1,
+      "date": "2026-11-10"
+    },
+    {
+      "studentId": 2,
+      "practiceId": 1,
+      "date": "2026-11-12"
+    },
+    {
+      "studentId": 3,
+      "practiceId": 1,
+      "date": "2026-11-13"
+    },
+    {
+      "studentId": 4,
+      "practiceId": 1,
+      "date": "2026-11-16"
+    },
+    {
+      "studentId": 1,
+      "practiceId": 2,
+      "date": "2026-11-24"
+    },
+    {
+      "studentId": 2,
+      "practiceId": 2,
+      "date": "2026-11-30"
+    },
+    {
+      "studentId": 3,
+      "practiceId": 2,
+      "date": "2026-11-27"
+    },
+    {
+      "studentId": 1,
+      "practiceId": 3,
+      "date": "2026-12-12"
+    },
+    {
+      "studentId": 6,
+      "practiceId": 1,
+      "date": "2026-12-07"
+    }
   ]
 }

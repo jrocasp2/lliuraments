@@ -1,0 +1,126 @@
+# AGENTS.md
+
+This repository uses OpenCode. The OpenCode harness lives in `.agents/` (also reachable through the `.opencode` symlink):
+
+- `.agents/agents/` — agent definitions
+- `.agents/commands/` — slash commands
+- `.agents/skills/` — reusable skills
+
+`opencode.json` at the repository root configures OpenCode itself: it sets the default agent and asks for confirmation before `git push`.
+
+`PLAN.md` describes the product, its data model, its API and the build order. `AGENTS.md` describes how the harness works.
+
+## When the task workflow runs
+
+The task workflow is opt-in. Run it only when:
+
+- the user invokes `/next-task` or `/run-tasks`, or
+- the user explicitly asks to continue developing the tasks.
+
+For normal prompts — greetings, questions, explanations, debugging and ordinary conversation — answer normally and help with what was asked. Do not pick a task, do not delegate to the task agents, and do not modify the `## Tasks` section of `PLAN.md`.
+
+## Tasks and state
+
+Each task is one Markdown file in `tasks/`, with its description and its acceptance criteria. The ordered list in the `## Tasks` section of `PLAN.md` is the single source of truth for task order and task state. Task files do not carry state.
+
+Every task line in `## Tasks` uses the form `N:[state]`, where `N` is the priority number. The states are:
+
+- `N:[backlog]` — defined but not ready yet; its dependencies are not all done.
+- `N:[ready]` — available to be picked up.
+- `N:[in progress]` — currently being implemented by the programmer.
+- `N:[in review]` — implemented, currently being validated by the reviewer.
+- `N:[done]` — all acceptance criteria pass, `npm test` passes, and the task is committed.
+
+Only the orchestrator edits `PLAN.md`, and only inside `## Tasks`.
+
+## `/next-task`
+
+`/next-task` is defined in `.agents/commands/next-task.md` and runs on the orchestrator. It works on exactly one task:
+
+1. Read `## Tasks`. If a task is left at `N:[in progress]` or `N:[in review]` by an interrupted run, set it back to `N:[ready]`. Pick the `N:[ready]` task with the lowest `N`. If there is none, report it and stop.
+2. Set it to `N:[in progress]` and read only its file in `tasks/`.
+3. Delegate the implementation to the programmer, respecting the "Do not" section of the task.
+4. Set it to `N:[in review]` and delegate validation to the reviewer: all of `npm test`, not only the new tests, plus every acceptance criterion.
+5. If validation passes, set it to `N:[done]`, move to `N:[ready]` every `N:[backlog]` task whose dependencies are now all done, and make one commit named `TXX: <title>`.
+6. If validation fails, set it back to `N:[ready]`, write the reason on the line below the task in `PLAN.md`, do not commit, and stop.
+
+After this one task, always stop and write the report, even if other tasks are ready. Never work on more than one task per run.
+
+The orchestrator makes the commit itself. Its only shell commands are `git status`, `git diff`, `git log`, `git add` and `git commit`, run one at a time and never chained with `&&` or `;`.
+
+## `/run-tasks`
+
+`/run-tasks` is defined in `.agents/commands/run-tasks.md` and runs on the orchestrator. It repeats the `/next-task` steps once per cycle, without changing or duplicating them:
+
+1. Re-read `PLAN.md` before and after every cycle.
+2. Run exactly one `/next-task` cycle. The "stop after this task" rule ends that cycle, not the loop: after a task is committed, start the next cycle.
+3. Stop when there are no `N:[ready]` tasks, as soon as a cycle fails, or after the requested number of completed tasks (10 when no number is given).
+4. At the end, print a summary: the tasks done in this run, the task that failed if any, and what is left.
+
+## Agents
+
+The three agents are defined in `.agents/agents/`. Permissions are declared in each agent's front matter and enforce the boundaries below.
+
+- **orchestrator** (`primary`) — coordinates. Picks the task, edits only the `## Tasks` section of `PLAN.md`, delegates implementation to the programmer and validation to the reviewer, marks a task done only when every acceptance criterion and `npm test` pass, and commits. It never writes or edits application code.
+- **programmer** (`subagent`) — implements exactly one task with small, dependency-free changes. It cannot edit `PLAN.md` or files under `tasks/`. It runs `npm test`, loads the `project-design` skill when the task touches HTML or CSS, and reports the files it changed and the test result.
+- **reviewer** (`subagent`) — verifies one task and never edits files. It always loads the `code-review` skill, checks every acceptance criterion, looks for regressions, checks the harness rules and basic accessibility, runs `npm test`, and includes the full test output in its report. It never runs `npm start`.
+
+## Skills
+
+- **project-design** (`.agents/skills/project-design/SKILL.md`) — structural and visual rules for the pages, so they look like a finished product rather than a prototype. The programmer loads it for HTML or CSS work.
+- **code-review** (`.agents/skills/code-review/SKILL.md`) — ordered review checklist covering acceptance criteria, regressions, API-only data access, server validation and safety, safe text insertion, design rules, project shape and tests, and simplicity. The reviewer loads it on every review.
+
+## Project structure
+
+```
+server.js                    # HTTP server and JSON API, Node built-ins only
+package.json                 # "type": "module", scripts: start / test, no dependencies
+opencode.json                # OpenCode config: default agent, git push confirmation
+AGENTS.md                    # how the harness works and the project rules
+PLAN.md                      # product plan and the "## Tasks" list
+.agents/                     # harness: agents, commands and skills (.opencode is a symlink)
+tasks/                       # one Markdown file per task
+webs/
+  index.html                 # the page
+  styles.css                 # all styles
+  main.js                    # fetch, render and event handlers only
+  lliuraments.js             # pure application logic, shared by page and server
+tests/
+  lliuraments.test.mjs       # pure-logic tests
+  api.test.mjs               # API tests
+data/
+  lliuraments.json           # the teacher's data
+```
+
+Key rules:
+
+- `server.js` lives at the repository root and uses only Node built-in modules. It exports `createServer(dataFile)`, which returns the server without making it listen. It listens only when executed directly, on `process.env.PORT` or 3000, with `data/lliuraments.json`.
+- All web files live in `webs/`. No web file is created at the repository root.
+- Application logic lives in `webs/lliuraments.js` as pure functions in an ES module imported by both `webs/main.js` and `server.js`. DOM code stays in `main.js`; HTTP and file code stays in `server.js`.
+- The page fetches `GET /api/data` with `cache: "no-store"` and saves every change by calling the API. It never reads `data/lliuraments.json` directly and never hardcodes data in the code or HTML.
+- After each change the page re-renders from the server's response without a reload. If the server does not respond or returns an error, the page shows a visible message in Catalan instead of staying blank.
+- The server reads the data file on every request and writes on every change through a temporary file followed by a rename, keeping no in-memory copy. Successful writes return `200` with the full updated data. Invalid data or malformed JSON returns `400`; an unknown route or id returns `404`; marking a delivery that is already marked returns `409`. Every error body is `{ "error": "message" }` and leaves the data unchanged. Bodies over 100 kB are rejected, and no file outside `webs/` is ever served.
+- Every task that adds functionality must make it visible and usable on the page, not only present in tests.
+- User-visible page text is in Catalan. Delivery states always read Lliurat, Tard and Pendent. Dates are shown on the page as `DD/MM/YYYY` (for example `05/03/2026`), even though the JSON stores `YYYY-MM-DD`.
+- Data-driven text is inserted with `textContent`, never `innerHTML`.
+
+## Running the app
+
+`npm start` runs `node server.js` and serves the app at `http://localhost:3000` (or `PORT`). The user starts the app; agents do not. `npm start` never finishes, so it is never run during a task.
+
+## Validation
+
+`npm test` runs `node --test` with no installed dependencies.
+
+- Pure-logic tests live in `tests/lliuraments.test.mjs` and use `node:test` and `node:assert`.
+- API tests live in `tests/api.test.mjs`. They start `createServer` on port 0 against a temporary copy of the data, make requests with `fetch`, and close the server at the end.
+- No test may modify `data/lliuraments.json`.
+- The programmer runs `npm test` before reporting.
+- The reviewer runs `npm test` and includes the full output in its report. A task is never marked done while any test fails.
+- A task is done only when every acceptance criterion passes and `npm test` passes. A green test run alone is not enough, and a passing criterion alone is not enough without green tests.
+
+## Language
+
+All harness files — agents, commands, skills and this `AGENTS.md` — are written in English. Application code, comments, file and function names, JSON keys, `PLAN.md`, task files and commit messages are also always written in English, even when the user writes in Catalan.
+
+The only Catalan content is the text the user sees on the web page. Responses to the user are written in the user's language.
