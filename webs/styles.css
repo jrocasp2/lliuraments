@@ -118,7 +118,8 @@ main,
 /* Table */
 
 .table-scroll {
-  overflow-x: auto;
+  max-height: 72vh;
+  overflow: auto;
 }
 
 .grid-table {
@@ -129,6 +130,9 @@ main,
 }
 
 .grid-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   padding: var(--space-3);
   border-bottom: 2px solid var(--color-border);
   background-color: var(--color-surface);
@@ -145,7 +149,7 @@ main,
   max-width: 280px;
   position: sticky;
   left: 0;
-  z-index: 3;
+  z-index: 4;
 }
 
 .grid-table thead th.practice-head {
@@ -194,7 +198,7 @@ main,
   max-width: 280px;
   position: sticky;
   left: 0;
-  z-index: 2;
+  z-index: 1;
   background-color: var(--color-surface);
   font-weight: 600;
   text-align: left;
@@ -258,7 +262,7 @@ main,
 .grid-table tfoot th.total-head {
   position: sticky;
   left: 0;
-  z-index: 2;
+  z-index: 1;
   background-color: var(--color-surface-muted);
   border-bottom: none;
   font-weight: 700;
@@ -487,6 +491,7 @@ main,
   }
 
   .table-scroll {
+    max-height: none;
     overflow: visible;
   }
 
@@ -507,6 +512,10 @@ main,
     border: 1px solid var(--color-border);
     border-radius: var(--radius);
     background-color: var(--color-surface-muted);
+  }
+
+  .grid-table thead th {
+    position: static;
   }
 
   .grid-table thead th.corner,
@@ -578,8 +587,18 @@ main,
   }
 
   .cell {
+    flex-wrap: wrap;
     justify-content: flex-end;
     white-space: normal;
+  }
+
+  .delivery-form {
+    width: 100%;
+  }
+
+  .delivery-form .field {
+    min-width: 0;
+    flex: 1 1 6rem;
   }
 
   .grid-table tfoot tr {

@@ -20,6 +20,30 @@ export function computeStatus(date, dueDate) {
   return date > dueDate ? "late" : "done";
 }
 
+const STATUS_LABELS = {
+  done: "Lliurat",
+  late: "Tard",
+  pending: "Pendent",
+};
+
+/** Visible word for a status: Lliurat, Tard or Pendent; unknown values pass through. */
+export function statusLabel(status) {
+  return Object.hasOwn(STATUS_LABELS, status)
+    ? STATUS_LABELS[status]
+    : status;
+}
+
+/** Visible days-left text: "N dies", "Avui" or "N dies de retard". */
+export function daysLeftLabel(days) {
+  if (days > 0) {
+    return `${days} dies`;
+  }
+  if (days === 0) {
+    return "Avui";
+  }
+  return `${Math.abs(days)} dies de retard`;
+}
+
 /**
  * Whole days from `today` to `dueDate`, both ISO `YYYY-MM-DD` strings.
  * 0 on the due date, negative when overdue. UTC arithmetic keeps the

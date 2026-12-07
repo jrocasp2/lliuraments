@@ -1,10 +1,9 @@
-import { formatDate, toIsoDate } from "./lliuraments.js";
-
-const STATUS_LABELS = {
-  done: "Lliurat",
-  late: "Tard",
-  pending: "Pendent",
-};
+import {
+  formatDate,
+  toIsoDate,
+  statusLabel,
+  daysLeftLabel,
+} from "./lliuraments.js";
 
 const SAVE_ERROR = "No s'ha pogut desar el canvi. Torna-ho a provar.";
 
@@ -270,16 +269,6 @@ async function deletePracticeRow(practice) {
   }
 }
 
-function daysLeftLabel(days) {
-  if (days > 0) {
-    return `${days} dies`;
-  }
-  if (days === 0) {
-    return "Avui";
-  }
-  return `${Math.abs(days)} dies de retard`;
-}
-
 function buildHeader(practices, payload) {
   const thead = document.createElement("thead");
   const row = document.createElement("tr");
@@ -402,7 +391,7 @@ function buildCellContent(cell, studentId, practiceId, payload) {
     element(
       "span",
       `badge badge--${cell.status}`,
-      STATUS_LABELS[cell.status] ?? cell.status,
+      statusLabel(cell.status),
     ),
   );
   if (cell.date) {
@@ -540,6 +529,7 @@ function renderGrid(payload) {
 }
 
 async function loadData() {
+  gridEl.replaceChildren();
   setStatus("Carregant les dades…");
   try {
     const response = await fetch("/api/data", { cache: "no-store" });
@@ -550,8 +540,11 @@ async function loadData() {
     renderGrid(payload);
     setStatus("");
   } catch {
-    gridEl.replaceChildren();
     setStatus("No s'han pogut carregar les dades. Torna-ho a provar.", true);
+    const retryButton = element("button", "button", "Torna-ho a provar");
+    retryButton.type = "button";
+    retryButton.addEventListener("click", loadData);
+    gridEl.replaceChildren(retryButton);
   }
 }
 

@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import {
   computeStatus,
   daysLeft,
+  daysLeftLabel,
   formatDate,
   isValidDate,
   toIsoDate,
+  statusLabel,
   buildGrid,
   addStudent,
   updateStudent,
@@ -55,6 +57,30 @@ test("daysLeft is negative when overdue", () => {
 test("formatDate renders DD/MM/YYYY", () => {
   assert.equal(formatDate("2026-03-17"), "17/03/2026");
   assert.equal(formatDate("2026-11-10"), "10/11/2026");
+});
+
+test("statusLabel maps each status to its Catalan word", () => {
+  assert.equal(statusLabel("done"), "Lliurat");
+  assert.equal(statusLabel("late"), "Tard");
+  assert.equal(statusLabel("pending"), "Pendent");
+});
+
+test("statusLabel returns an unknown value unchanged", () => {
+  assert.equal(statusLabel("other"), "other");
+  assert.equal(statusLabel(undefined), undefined);
+});
+
+test("daysLeftLabel describes a positive number of days left", () => {
+  assert.equal(daysLeftLabel(5), "5 dies");
+  assert.equal(daysLeftLabel(1), "1 dies");
+});
+
+test("daysLeftLabel says Avui on the due date", () => {
+  assert.equal(daysLeftLabel(0), "Avui");
+});
+
+test("daysLeftLabel describes a negative number as days late", () => {
+  assert.equal(daysLeftLabel(-7), "7 dies de retard");
 });
 
 const fixture = {
