@@ -14,6 +14,7 @@ import {
   updatePractice,
   deletePractice,
   markDelivery,
+  unmarkDelivery,
 } from "./webs/lliuraments.js";
 
 const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -332,6 +333,37 @@ async function handleMarkDelivery(req, res, dataFile) {
   return saveAndRespond(res, dataFile, result.data);
 }
 
+async function handleUnmarkDelivery(req, res, dataFile) {
+  let raw;
+  try {
+    raw = await readBody(req);
+  } catch (error) {
+    return sendJson(res, error.status ?? 400, { error: error.message });
+  }
+  let input;
+  try {
+    input = JSON.parse(raw);
+  } catch {
+    return sendJson(res, 400, { error: "Malformed JSON" });
+  }
+
+  let current;
+  try {
+    current = await loadData(dataFile);
+  } catch (error) {
+    return sendJson(res, error.status ?? 500, { error: error.message });
+  }
+
+  const result = unmarkDelivery(current, input);
+  if (!result.ok) {
+    if (result.reason === "missing") {
+      return sendJson(res, 404, { error: "Delivery not found" });
+    }
+    return sendJson(res, 400, { error: "Invalid delivery data" });
+  }
+  return saveAndRespond(res, dataFile, result.data);
+}
+
 async function saveAndRespond(res, dataFile, data) {
   try {
     await writeJsonFile(dataFile, data);
@@ -474,6 +506,10 @@ export function createServer(dataFile) {
 
     if (req.method === "PUT" && pathname === "/api/deliveries") {
       return handleMarkDelivery(req, res, dataFile);
+    }
+
+    if (req.method === "DELETE" && pathname === "/api/deliveries") {
+      return handleUnmarkDelivery(req, res, dataFile);
     }
 
     if (pathname === "/api" || pathname.startsWith("/api/")) {

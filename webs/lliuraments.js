@@ -326,6 +326,42 @@ export function markDelivery(data, input) {
 }
 
 /**
+ * Remove the delivery for a `(studentId, practiceId)` pair. Returns a new
+ * data object and never mutates the input. A pair with no delivery, or an
+ * unknown student or practice, is reported as `reason: "missing"`.
+ */
+export function unmarkDelivery(data, input) {
+  const { practices, students, deliveries } = normalizeData(data);
+  const studentId = input?.studentId;
+  const practiceId = input?.practiceId;
+  if (!isPositiveInteger(studentId) || !isPositiveInteger(practiceId)) {
+    return { ok: false, reason: "invalid" };
+  }
+  if (!students.some((student) => student.id === studentId)) {
+    return { ok: false, reason: "missing" };
+  }
+  if (!practices.some((practice) => practice.id === practiceId)) {
+    return { ok: false, reason: "missing" };
+  }
+  if (!findDelivery(deliveries, studentId, practiceId)) {
+    return { ok: false, reason: "missing" };
+  }
+  return {
+    ok: true,
+    data: {
+      ...data,
+      practices,
+      students,
+      deliveries: deliveries.filter(
+        (delivery) =>
+          delivery.studentId !== studentId ||
+          delivery.practiceId !== practiceId,
+      ),
+    },
+  };
+}
+
+/**
  * Build the read-only grid: one row per student (file order) with a cell per
  * practice (file order) and the student's counts, plus one totals entry per
  * practice with its completion percentage and days left.

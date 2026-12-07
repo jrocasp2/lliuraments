@@ -14,6 +14,7 @@ import {
   updatePractice,
   deletePractice,
   markDelivery,
+  unmarkDelivery,
 } from "../webs/lliuraments.js";
 
 test("computeStatus treats the same day as done", () => {
@@ -662,4 +663,83 @@ test("markDelivery does not mutate its input and keeps delivery order", () => {
     result.data.deliveries.slice(0, deliveryFixture.deliveries.length),
     deliveryFixture.deliveries,
   );
+});
+
+test("unmarkDelivery removes the pair and keeps every other value", () => {
+  const before = structuredClone(deliveryFixture);
+  const input = { studentId: 1, practiceId: 1 };
+  const inputBefore = structuredClone(input);
+
+  const result = unmarkDelivery(deliveryFixture, input);
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.data.deliveries, [
+    { studentId: 2, practiceId: 1, date: "2026-03-10" },
+  ]);
+  assert.deepEqual(result.data.students, deliveryFixture.students);
+  assert.deepEqual(result.data.practices, deliveryFixture.practices);
+  assert.deepEqual(input, inputBefore);
+  assert.deepEqual(deliveryFixture, before);
+});
+
+test("unmarkDelivery returns the pair to pending and recalculates totals", () => {
+  const result = unmarkDelivery(deliveryFixture, {
+    studentId: 1,
+    practiceId: 1,
+  });
+  const grid = buildGrid(result.data, "2026-03-18");
+  const row = grid.rows.find((entry) => entry.studentId === 1);
+
+  assert.deepEqual(row.cells.find((cell) => cell.practiceId === 1), {
+    practiceId: 1,
+    status: "pending",
+    date: null,
+  });
+  assert.deepEqual(row.totals, { done: 0, late: 0, pending: 2 });
+  assert.deepEqual(
+    grid.practiceTotals.find((entry) => entry.practiceId === 1),
+    {
+      practiceId: 1,
+      done: 1,
+      late: 0,
+      pending: 1,
+      percent: 50,
+      daysLeft: -3,
+    },
+  );
+});
+
+test("unmarkDelivery returns missing for an unknown or pending pair", () => {
+  for (const input of [
+    { studentId: 99, practiceId: 1 },
+    { studentId: 1, practiceId: 99 },
+    { studentId: 1, practiceId: 2 },
+  ]) {
+    assert.deepEqual(unmarkDelivery(deliveryFixture, input), {
+      ok: false,
+      reason: "missing",
+    });
+  }
+});
+
+test("unmarkDelivery rejects invalid or missing ids", () => {
+  const cases = [
+    {},
+    { studentId: 1 },
+    { practiceId: 1 },
+    { studentId: 1.5, practiceId: 1 },
+    { studentId: "1", practiceId: 1 },
+    { studentId: 0, practiceId: 1 },
+    { studentId: -1, practiceId: 1 },
+    { studentId: 1, practiceId: 2.5 },
+    { studentId: 1, practiceId: "2" },
+    { studentId: 1, practiceId: 0 },
+    null,
+  ];
+  for (const input of cases) {
+    assert.deepEqual(unmarkDelivery(deliveryFixture, input), {
+      ok: false,
+      reason: "invalid",
+    });
+  }
 });

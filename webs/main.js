@@ -379,6 +379,23 @@ function buildDeliveryForm(studentId, practiceId, payload) {
   return form;
 }
 
+async function unmarkDeliveryCell(studentId, practiceId) {
+  const confirmed = window.confirm("Vols desmarcar aquest lliurament?");
+  if (!confirmed) {
+    return;
+  }
+  try {
+    const payload = await sendRequest("/api/deliveries", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ studentId, practiceId }),
+    });
+    applyPayload(payload);
+  } catch {
+    setStatus(SAVE_ERROR, true);
+  }
+}
+
 function buildCellContent(cell, studentId, practiceId, payload) {
   const content = element("div", "cell");
   content.append(
@@ -390,6 +407,13 @@ function buildCellContent(cell, studentId, practiceId, payload) {
   );
   if (cell.date) {
     content.append(element("span", "cell-date", formatDate(cell.date)));
+
+    const unmarkButton = element("button", "link-button", "Desmarca");
+    unmarkButton.type = "button";
+    unmarkButton.addEventListener("click", () =>
+      unmarkDeliveryCell(studentId, practiceId),
+    );
+    content.append(unmarkButton);
     return content;
   }
 

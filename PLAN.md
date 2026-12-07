@@ -94,5 +94,5 @@ Errors come back as `{ error: "…" }` with a real status: `400` invalid payload
 - 2:[done] T02 — Students — `tasks/T02-students.md` (Depends on: T01)
 - 3:[done] T03 — Practices — `tasks/T03-practices.md` (Depends on: T01)
 - 4:[done] T04 — Mark a delivery — `tasks/T04-mark-a-delivery.md` (Depends on: T01, T03)
-- 5:[ready] T05 — Undo a delivery — `tasks/T05-undo-a-delivery.md` (Depends on: T04)
-- 6:[backlog] T06 — Polish — `tasks/T06-polish.md` (Depends on: T02, T03, T04, T05)
+- 5:[done] T05 — Undo a delivery — `tasks/T05-undo-a-delivery.md` (Depends on: T04)
+- 6:[ready] T06 — Polish — `tasks/T06-polish.md` (Depends on: T02, T03, T04, T05)

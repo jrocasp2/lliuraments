@@ -591,6 +591,14 @@ async function putDelivery(baseUrl, payload) {
   });
 }
 
+async function deleteDelivery(baseUrl, payload) {
+  return fetch(`${baseUrl}/api/deliveries`, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: typeof payload === "string" ? payload : JSON.stringify(payload),
+  });
+}
+
 test("PUT /api/deliveries marks a pending pair and returns the full payload", async (t) => {
   const dataFile = await copiedDataFile(t);
   const server = await startServer(dataFile);
@@ -737,6 +745,156 @@ test("delivery routes never touch data/lliuraments.json", async (t) => {
     studentId: pair.studentId,
     practiceId: pair.practiceId,
     date: "2026-12-18",
+  });
+
+  assert.equal(await fs.readFile(SOURCE_DATA, "utf8"), sourceBefore);
+});
+
+test("DELETE /api/deliveries removes a marked pair and returns the full payload", async (t) => {
+  const dataFile = await copiedDataFile(t);
+  const server = await startServer(dataFile);
+  t.after(server.close);
+
+  const stored = JSON.parse(await fs.readFile(dataFile, "utf8"));
+  const pair = stored.deliveries[0];
+  const beforePayload = await (
+    await fetch(`${server.baseUrl}/api/data`)
+  ).json();
+  const beforeRow = beforePayload.rows.find(
+    (row) => row.studentId === pair.studentId,
+  );
+  const beforePractice = beforePayload.practiceTotals.find(
+    (entry) => entry.practiceId === pair.practiceId,
+  );
+
+  const response = await deleteDelivery(server.baseUrl, {
+    studentId: pair.studentId,
+    practiceId: pair.practiceId,
+  });
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assertFullPayload(body);
+  assert.equal(body.deliveries.length, stored.deliveries.length - 1);
+  assert.ok(
+    !body.deliveries.some(
+      (delivery) =>
+        delivery.studentId === pair.studentId &&
+        delivery.practiceId === pair.practiceId,
+    ),
+  );
+
+  const row = body.rows.find((entry) => entry.studentId === pair.studentId);
+  assert.deepEqual(
+    row.cells.find((cell) => cell.practiceId === pair.practiceId),
+    { practiceId: pair.practiceId, status: "pending", date: null },
+  );
+  assert.equal(row.totals.pending, beforeRow.totals.pending + 1);
+  assert.equal(
+    row.totals.done + row.totals.late,
+    beforeRow.totals.done + beforeRow.totals.late - 1,
+  );
+
+  const practice = body.practiceTotals.find(
+    (entry) => entry.practiceId === pair.practiceId,
+  );
+  assert.equal(practice.pending, beforePractice.pending + 1);
+  assert.equal(
+    practice.done + practice.late,
+    beforePractice.done + beforePractice.late - 1,
+  );
+  assert.equal(
+    practice.percent,
+    Math.round(((practice.done + practice.late) / body.students.length) * 100),
+  );
+  assert.ok(practice.percent < beforePractice.percent);
+
+  const written = JSON.parse(await fs.readFile(dataFile, "utf8"));
+  assert.deepEqual(written.deliveries, body.deliveries);
+});
+
+test("DELETE /api/deliveries rejects invalid payloads with 400 and keeps the file", async (t) => {
+  const dataFile = await copiedDataFile(t);
+  const server = await startServer(dataFile);
+  t.after(server.close);
+
+  const before = await fs.readFile(dataFile, "utf8");
+  const stored = JSON.parse(before);
+  const pair = stored.deliveries[0];
+
+  const cases = [
+    { practiceId: pair.practiceId },
+    { studentId: pair.studentId },
+    { studentId: 1.5, practiceId: pair.practiceId },
+    { studentId: "1", practiceId: pair.practiceId },
+    { studentId: pair.studentId, practiceId: 2.5 },
+    { studentId: pair.studentId, practiceId: 0 },
+    {
+      studentId: pair.studentId,
+      practiceId: pair.practiceId,
+      pad: "x".repeat(101 * 1024),
+    },
+  ];
+
+  for (const testCase of cases) {
+    const response = await deleteDelivery(server.baseUrl, testCase);
+    const body = await response.json();
+    assert.equal(response.status, 400);
+    assert.equal(typeof body.error, "string");
+    assert.ok(body.error.length > 0);
+    assert.equal(await fs.readFile(dataFile, "utf8"), before);
+  }
+
+  const malformed = await deleteDelivery(server.baseUrl, '{ "studentId": ');
+  const malformedBody = await malformed.json();
+  assert.equal(malformed.status, 400);
+  assert.equal(typeof malformedBody.error, "string");
+  assert.equal(await fs.readFile(dataFile, "utf8"), before);
+});
+
+test("DELETE /api/deliveries answers 404 for an unknown or pending pair", async (t) => {
+  const dataFile = await copiedDataFile(t);
+  const server = await startServer(dataFile);
+  t.after(server.close);
+
+  const before = await fs.readFile(dataFile, "utf8");
+  const stored = JSON.parse(before);
+  const marked = stored.deliveries[0];
+  const pending = findPendingPair(stored);
+  const maxStudentId = Math.max(...stored.students.map((student) => student.id));
+  const maxPracticeId = Math.max(
+    ...stored.practices.map((practice) => practice.id),
+  );
+
+  const cases = [
+    { studentId: maxStudentId + 100, practiceId: marked.practiceId },
+    { studentId: marked.studentId, practiceId: maxPracticeId + 100 },
+    pending,
+  ];
+
+  for (const testCase of cases) {
+    const response = await deleteDelivery(server.baseUrl, testCase);
+    const body = await response.json();
+    assert.equal(response.status, 404);
+    assert.equal(typeof body.error, "string");
+    assert.ok(body.error.length > 0);
+    assert.equal(await fs.readFile(dataFile, "utf8"), before);
+  }
+});
+
+test("DELETE /api/deliveries never touches data/lliuraments.json", async (t) => {
+  const sourceBefore = await fs.readFile(SOURCE_DATA, "utf8");
+  const dataFile = await copiedDataFile(t);
+  const server = await startServer(dataFile);
+  t.after(server.close);
+
+  const stored = JSON.parse(await fs.readFile(dataFile, "utf8"));
+  const pair = stored.deliveries[0];
+
+  await deleteDelivery(server.baseUrl, {
+    studentId: pair.studentId,
+    practiceId: pair.practiceId,
   });
 
   assert.equal(await fs.readFile(SOURCE_DATA, "utf8"), sourceBefore);
