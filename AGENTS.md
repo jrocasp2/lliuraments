@@ -78,8 +78,19 @@ package.json                 # "type": "module", scripts: start / test, no depen
 opencode.json                # OpenCode config: default agent, git push confirmation
 AGENTS.md                    # how the harness works and the project rules
 PLAN.md                      # product plan and the "## Tasks" list
+README.md                    # user-facing product documentation (in Catalan)
+.gitignore                   # ignores *.env, node_modules and local secrets
 .agents/                     # harness: agents, commands and skills (.opencode is a symlink)
 tasks/                       # one Markdown file per task
+cli/                         # separate function-calling CLI, its own package.json
+  package.json               # "type": "module", scripts: start, no dependencies
+  src/app.js                 # question from argv, model loop, logs
+  src/llm.js                 # callModel: chat completions request
+  src/tools.js               # local tool functions and their JSON schemas
+  settings.env.example       # example model configuration; settings.env is ignored
+  README.md                  # how to ask a question
+docs/                        # documentation and saved transcripts
+  cli-exemple.md             # real CLI transcript with the model
 webs/
   index.html                 # the page
   styles.css                 # all styles
@@ -104,9 +115,24 @@ Key rules:
 - User-visible page text is in Catalan. Delivery states always read Lliurat, Tard and Pendent. Dates are shown on the page as `DD/MM/YYYY` (for example `05/03/2026`), even though the JSON stores `YYYY-MM-DD`.
 - Data-driven text is inserted with `textContent`, never `innerHTML`.
 
+## CLI
+
+`cli/` holds a separate command-line app that answers questions about the same data through function calling with an OpenAI-compatible chat completions API. It is independent of the web app and does not change it.
+
+- It is its own Node package in `cli/package.json` (`"type": "module"`, no dependencies). The root `package.json` is not used for it.
+- Ask a question from `cli/` with `npm start -- "question"`. Without a question it prints the usage and exits.
+- `cli/src/app.js` keeps the system message and the user question in `messages`. It calls the model, executes the requested tools locally, appends the assistant message once and one `{ role: "tool", tool_call_id, content }` per call, and stops at the first response with text and no tool calls. It allows at most 5 model calls.
+- `cli/src/llm.js` exposes `callModel(messages)`. `cli/src/tools.js` exposes the tool functions, `TOOLS` and `TOOL_DEFINITIONS`.
+- The CLI reads `data/lliuraments.json` directly and read-only through its tools. It never writes the data.
+- Model settings (`OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `TEMPERATURE`, `MAX_TOKENS`) come from `cli/settings.env`, which is ignored by git. `cli/settings.env.example` documents the format and is committed.
+- The CLI code, comments, function and file names and logs are in English. The model answers in the user's language.
+- The CLI has no tests and no web server. Root `npm test` covers the web app only.
+
 ## Running the app
 
 `npm start` runs `node server.js` and serves the app at `http://localhost:3000` (or `PORT`). The user starts the app; agents do not. `npm start` never finishes, so it is never run during a task.
+
+The CLI is started from `cli/` with `npm start -- "question"` and needs a configured `cli/settings.env`. It finishes on its own after printing the answer. The user starts it; agents do not run it during a task, because it needs a real model API key.
 
 ## Validation
 
@@ -118,9 +144,10 @@ Key rules:
 - The programmer runs `npm test` before reporting.
 - The reviewer runs `npm test` and includes the full output in its report. A task is never marked done while any test fails.
 - A task is done only when every acceptance criterion passes and `npm test` passes. A green test run alone is not enough, and a passing criterion alone is not enough without green tests.
+- The CLI in `cli/` has no automated tests. It is verified by running it with a configured `cli/settings.env`, which agents do not do during a task.
 
 ## Language
 
 All harness files — agents, commands, skills and this `AGENTS.md` — are written in English. Application code, comments, file and function names, JSON keys, `PLAN.md`, task files and commit messages are also always written in English, even when the user writes in Catalan.
 
-The only Catalan content is the text the user sees on the web page. Responses to the user are written in the user's language.
+The only Catalan content is the text the user sees on the web page, the user-facing root `README.md`, and the model transcripts saved under `docs/`. Responses to the user are written in the user's language.
