@@ -436,3 +436,24 @@ export function buildGrid(data, today) {
 
   return { rows, practiceTotals };
 }
+
+/**
+ * Return a new array with the rows whose trimmed name contains the trimmed
+ * query, compared case-insensitively and preserving the original order.
+ * A missing, non-string or blank query keeps every row; a non-array
+ * `rows` returns an empty array. Neither the array nor its rows are mutated.
+ */
+export function filterStudentRows(rows, query) {
+  if (!Array.isArray(rows)) {
+    return [];
+  }
+  const needle = typeof query === "string" ? query.trim().toLowerCase() : "";
+  if (needle === "") {
+    return [...rows];
+  }
+  return rows.filter((row) => {
+    const name =
+      typeof row?.name === "string" ? row.name.trim().toLowerCase() : "";
+    return name.includes(needle);
+  });
+}

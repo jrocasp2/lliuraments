@@ -3,12 +3,15 @@ import {
   toIsoDate,
   statusLabel,
   daysLeftLabel,
+  filterStudentRows,
 } from "./lliuraments.js";
 
 const SAVE_ERROR = "No s'ha pogut desar el canvi. Torna-ho a provar.";
 
 const statusEl = document.getElementById("status");
 const gridEl = document.getElementById("grid");
+const filterInput = document.getElementById("student-filter");
+let currentPayload = null;
 const addForm = document.getElementById("add-student-form");
 const newNameInput = document.getElementById("new-student-name");
 const newGroupInput = document.getElementById("new-student-group");
@@ -428,10 +431,10 @@ function summaryCell(label, value) {
   return td;
 }
 
-function buildBody(payload) {
+function buildBody(payload, rows) {
   const tbody = document.createElement("tbody");
 
-  for (const studentRow of payload.rows) {
+  for (const studentRow of rows) {
     const row = document.createElement("tr");
     row.append(buildNameCell(studentRow, payload));
 
@@ -498,6 +501,7 @@ function buildFooter(payload) {
 }
 
 function renderGrid(payload) {
+  currentPayload = payload;
   const students = Array.isArray(payload.students) ? payload.students : [];
   const practices = Array.isArray(payload.practices) ? payload.practices : [];
 
@@ -515,17 +519,40 @@ function renderGrid(payload) {
     return;
   }
 
+  const rows = filterStudentRows(
+    payload.rows,
+    filterInput ? filterInput.value : "",
+  );
+  if (rows.length === 0) {
+    gridEl.replaceChildren(
+      element(
+        "p",
+        "empty-state",
+        "No hi ha cap alumne que coincideixi amb el filtre.",
+      ),
+    );
+    return;
+  }
+
   const table = document.createElement("table");
   table.className = "grid-table";
   table.append(
     buildHeader(practices, payload),
-    buildBody(payload),
+    buildBody(payload, rows),
     buildFooter(payload),
   );
 
   const scroll = element("div", "table-scroll");
   scroll.append(table);
   gridEl.replaceChildren(scroll);
+}
+
+if (filterInput) {
+  filterInput.addEventListener("input", () => {
+    if (currentPayload) {
+      renderGrid(currentPayload);
+    }
+  });
 }
 
 async function loadData() {

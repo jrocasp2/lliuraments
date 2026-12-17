@@ -115,6 +115,16 @@ main,
   color: var(--color-muted);
 }
 
+.filter-field {
+  max-width: 20rem;
+  margin-bottom: var(--space-4);
+}
+
+.filter-field input {
+  width: 100%;
+  min-width: 0;
+}
+
 /* Table */
 
 .table-scroll {

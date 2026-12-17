@@ -9,6 +9,7 @@ import {
   toIsoDate,
   statusLabel,
   buildGrid,
+  filterStudentRows,
   addStudent,
   updateStudent,
   deleteStudent,
@@ -189,6 +190,96 @@ test("buildGrid marks a student with no deliveries pending everywhere", () => {
     practiceTotals.map((entry) => entry.percent),
     [0, 0],
   );
+});
+
+test("filterStudentRows returns every row in a new array for empty, blank and non-string queries", () => {
+  const rows = [
+    { studentId: 1, name: "Aitana Ruiz" },
+    { studentId: 2, name: "Bru Soler" },
+  ];
+  for (const query of ["", "   ", undefined, null, 42]) {
+    const result = filterStudentRows(rows, query);
+    assert.notEqual(result, rows);
+    assert.deepEqual(result, rows);
+  }
+});
+
+test("filterStudentRows matches a substring in the middle of a name", () => {
+  const rows = [
+    { studentId: 1, name: "Aitana Ruiz" },
+    { studentId: 2, name: "Bru Soler" },
+  ];
+  assert.deepEqual(
+    filterStudentRows(rows, "tan").map((row) => row.studentId),
+    [1],
+  );
+  assert.deepEqual(
+    filterStudentRows(rows, "ole").map((row) => row.studentId),
+    [2],
+  );
+});
+
+test("filterStudentRows matches case-insensitively and trims the query", () => {
+  const rows = [
+    { studentId: 1, name: "Aitana Ruiz" },
+    { studentId: 2, name: "Bru Soler" },
+  ];
+  assert.deepEqual(
+    filterStudentRows(rows, "  AITANA ").map((row) => row.studentId),
+    [1],
+  );
+  assert.deepEqual(
+    filterStudentRows(rows, "bru").map((row) => row.studentId),
+    [2],
+  );
+});
+
+test("filterStudentRows returns an empty array when nothing matches", () => {
+  const rows = [{ studentId: 1, name: "Aitana Ruiz" }];
+  assert.deepEqual(filterStudentRows(rows, "zzz"), []);
+});
+
+test("filterStudentRows preserves the original row order", () => {
+  const rows = [
+    { studentId: 3, name: "Carla Pons" },
+    { studentId: 1, name: "Aitana Ruiz" },
+    { studentId: 2, name: "Marta Soler" },
+  ];
+  assert.deepEqual(
+    filterStudentRows(rows, "a").map((row) => row.studentId),
+    [3, 1, 2],
+  );
+});
+
+test("filterStudentRows returns an empty array for a non-array rows value", () => {
+  for (const rows of [undefined, null, {}, "rows", 42]) {
+    assert.deepEqual(filterStudentRows(rows, "a"), []);
+  }
+});
+
+test("filterStudentRows does not mutate the input array or its row objects", () => {
+  const rows = [
+    { studentId: 1, name: "Aitana Ruiz" },
+    { studentId: 2, name: "Bru Soler" },
+  ];
+  const before = structuredClone(rows);
+  const result = filterStudentRows(rows, "bru");
+  assert.deepEqual(rows, before);
+  assert.deepEqual(result, [{ studentId: 2, name: "Bru Soler" }]);
+});
+
+test("filterStudentRows keeps cells and totals of buildGrid rows unchanged", () => {
+  const { rows } = buildGrid(fixture, "2026-03-18");
+  const before = structuredClone(rows);
+  const filtered = filterStudentRows(rows, "aitana");
+
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].studentId, 1);
+  assert.equal(filtered[0].name, "Aitana Ruiz");
+  assert.equal(filtered[0].group, "2SMIR");
+  assert.deepEqual(filtered[0].cells, before[0].cells);
+  assert.deepEqual(filtered[0].totals, before[0].totals);
+  assert.deepEqual(rows, before);
 });
 
 const studentsFixture = {

@@ -96,3 +96,4 @@ Errors come back as `{ error: "…" }` with a real status: `400` invalid payload
 - 4:[done] T04 — Mark a delivery — `tasks/T04-mark-a-delivery.md` (Depends on: T01, T03)
 - 5:[done] T05 — Undo a delivery — `tasks/T05-undo-a-delivery.md` (Depends on: T04)
 - 6:[done] T06 — Polish — `tasks/T06-polish.md` (Depends on: T02, T03, T04, T05)
+- 7:[done] T07 — Filter students by name — `tasks/T07-filter-students-by-name.md` (Depends on: T02, T03, T04, T05)
