@@ -97,6 +97,7 @@ cli/                         # separate function-calling CLI, its own package.js
   settings.env.example       # example model configuration; settings.env is ignored
   README.md                  # how to ask a question
 docs/                        # documentation and saved transcripts
+  captures/lliuraments.png   # screenshot of the app
   cli-exemple.md             # real CLI transcript with the model
 webs/
   index.html                 # the page
@@ -175,3 +176,5 @@ The only Catalan content is the text the user sees on the web page, the user-fac
 - GitHub MCP: configured globally; the token is read from ~/.secrets/github_token. Never write the token in any file.
 - Playwright MCP: available to inspect, debug and interact with websites.
 - deliveries MCP: local server in `.agents/mcp/deliveries/`, registered in `opencode.json`; exposes `list_pending`, `add_delivery` and `remove_delivery` over stdio to query and update `data/lliuraments.json` without editing it by hand.
+- Google Drive, Sheets, Docs and Slides MCPs: configured globally; act on my Google account with OAuth (drive scope). Creating files is allowed; every other Drive tool asks me first; sharing is denied.
+- Gmail MCP: configured globally (gmail.modify scope). Every Gmail tool asks me first, including sending; creating filters is denied.
