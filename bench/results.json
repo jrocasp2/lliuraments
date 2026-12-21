@@ -1,0 +1,44 @@
+{
+  "date": "2026-12-21T14:05:46.033Z",
+  "models": [
+    {
+      "model": "active-model",
+      "where": "course server",
+      "tokensPerSecond": 57.5,
+      "runs": [
+        43.2,
+        57.5,
+        57.6
+      ],
+      "correct": 3,
+      "total": 3,
+      "error": null
+    },
+    {
+      "model": "deepseek-flash",
+      "where": "course server",
+      "tokensPerSecond": 128.5,
+      "runs": [
+        125.5,
+        128.5,
+        130.2
+      ],
+      "correct": 3,
+      "total": 3,
+      "error": null
+    },
+    {
+      "model": "LiquidAI/LFM3-1.7B-GGUF",
+      "where": "my computer",
+      "tokensPerSecond": 25,
+      "runs": [
+        24.7,
+        25.3,
+        25
+      ],
+      "correct": 3,
+      "total": 3,
+      "error": null
+    }
+  ]
+}
